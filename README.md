@@ -25,12 +25,19 @@ License: [MIT](./LICENSE).
 
 ```bash
 cd core
-./gradlew test  # schema v1 validator + producer rules
+./gradlew test  # schema v1 validator + ingest integration tests
 ./gradlew build
 ./gradlew run   # prints version banner
 ```
 
-Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`.
+From the **repo root**, import one snapshot into SQLite (valid → `processed/`, invalid → `quarantine/`, re-import is idempotent):
+
+```bash
+cd core
+./gradlew run --args='import ../docs/fixtures/snapshot-v1-valid.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
+```
+
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`.
 
 ### Dashboard (`dashboard/`)
 
@@ -54,10 +61,11 @@ Playwright is declared as a dependency; M0 does **not** run a live scrape.
 
 ## Data directories
 
-Empty snapshot folders (tracked via `.gitkeep`):
+Snapshot folders (tracked via `.gitkeep`) and SQLite DB:
 
-- `data/snapshots/incoming/` — scraper output (later)
-- `data/snapshots/processed/` — after successful import (later)
-- `data/snapshots/quarantine/` — invalid payloads (later)
+- `data/snapshots/incoming/` — scraper / manual drop for import
+- `data/snapshots/processed/` — after successful import
+- `data/snapshots/quarantine/` — invalid payloads (no DB insert)
+- `data/fare-watcher.db` — SQLite (created on first import; gitignored)
 
 Do not commit real SQLite DBs or live scrape outputs; local artifacts under `data/` are gitignored. Checked-in golden fixtures under `docs/fixtures/` are intentional.
