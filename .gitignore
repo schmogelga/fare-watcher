@@ -1,0 +1,27 @@
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+*.iml
+
+# Java / Gradle
+**/.gradle/
+**/build/
+**/out/
+core/bin/
+
+# Node
+**/node_modules/
+**/dist/
+*.log
+npm-debug.log*
+
+# Local runtime data (keep empty snapshot dirs via .gitkeep)
+data/*.db
+data/**/*.json
+!data/snapshots/**/.gitkeep
+
+# Playwright
+**/playwright-report/
+**/test-results/
