@@ -6,7 +6,7 @@ Monorepo layout:
 
 | Path | Role |
 | --- | --- |
-| `core/` | Java + Gradle domain/API host (snapshot validator) |
+| `core/` | Java + Gradle domain/API host (validator, ingest, aggregations) |
 | `dashboard/` | Vite + React + TypeScript UI |
 | `scraper/` | Node + Playwright collector CLI |
 | `docs/` | Snapshot schema v1 + golden/invalid fixtures |
@@ -25,7 +25,7 @@ License: [MIT](./LICENSE).
 
 ```bash
 cd core
-./gradlew test  # schema v1 validator + ingest integration tests
+./gradlew test  # schema validator + ingest + aggregation tests
 ./gradlew build
 ./gradlew run   # prints version banner
 ```
@@ -37,7 +37,7 @@ cd core
 ./gradlew run --args='import ../docs/fixtures/snapshot-v1-valid.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 ```
 
-Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`.
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md).
 
 ### Dashboard (`dashboard/`)
 

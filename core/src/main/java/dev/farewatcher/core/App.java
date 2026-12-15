@@ -10,7 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Core CLI entry point. M2 adds snapshot import; HTTP API arrives in M4.
+ * Core CLI entry point. Snapshot import (M2); aggregations live in
+ * {@link dev.farewatcher.core.aggregate.FareAggregator} (M3). HTTP API arrives in M4.
  */
 public final class App {
 
