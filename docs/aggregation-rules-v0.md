@@ -1,6 +1,6 @@
 # Aggregation rules v0 (M3)
 
-Chart roll-up rules for fare history. Implemented in `core` as `FareAggregator` (no HTTP yet — that is M4).
+Chart roll-up rules for fare history. Implemented in `core` as `FareAggregator` and exposed by `GET /v1/fares/history` (see [`openapi-v0.yaml`](./openapi-v0.yaml)).
 
 Raw observations stay in `fare_points`. Aggregations are query-time.
 

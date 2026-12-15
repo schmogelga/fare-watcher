@@ -1,0 +1,111 @@
+package dev.farewatcher.core.http;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+
+import com.sun.net.httpserver.HttpServer;
+
+import dev.farewatcher.core.aggregate.FareAggregator;
+import dev.farewatcher.core.db.Database;
+
+/**
+ * Localhost Core HTTP API (M4) built on JDK {@link HttpServer}.
+ *
+ * <p>Routes:
+ * <ul>
+ *   <li>{@code GET /health} — liveness
+ *   <li>{@code GET /v1/fares/history} — series + cheapest departure + best-buy moments
+ *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
+ * </ul>
+ */
+public final class ApiServer implements AutoCloseable {
+
+    private final ApiConfig config;
+    private final Connection connection;
+    private final HttpServer httpServer;
+    private final Path openApiPath;
+
+    private ApiServer(ApiConfig config, Connection connection, HttpServer httpServer, Path openApiPath) {
+        this.config = config;
+        this.connection = connection;
+        this.httpServer = httpServer;
+        this.openApiPath = openApiPath;
+    }
+
+    /**
+     * Opens SQLite, binds the HTTP server, and starts accepting connections.
+     *
+     * @param openApiPath path to the checked-in OpenAPI YAML (may be missing → 404 on that route)
+     */
+    public static ApiServer start(ApiConfig config, Path openApiPath) throws IOException {
+        Objects.requireNonNull(config, "config");
+        Connection connection;
+        try {
+            connection = Database.open(config.dbPath());
+        } catch (Exception e) {
+            throw new IOException("Unable to open database at " + config.dbPath(), e);
+        }
+
+        InetSocketAddress address = new InetSocketAddress(config.host(), config.port());
+        HttpServer httpServer = HttpServer.create(address, 0);
+        FareAggregator aggregator = new FareAggregator(connection);
+
+        httpServer.createContext("/health", exchange -> {
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                HttpResponses.methodNotAllowed(exchange);
+                return;
+            }
+            HttpResponses.json(exchange, 200, ApiJson.health());
+        });
+        httpServer.createContext("/v1/fares/history", new FareHistoryHandler(aggregator));
+        httpServer.createContext("/openapi.yaml", exchange -> {
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                HttpResponses.methodNotAllowed(exchange);
+                return;
+            }
+            if (openApiPath == null || !Files.isRegularFile(openApiPath)) {
+                HttpResponses.notFound(exchange);
+                return;
+            }
+            String yaml = Files.readString(openApiPath, StandardCharsets.UTF_8);
+            HttpResponses.text(exchange, 200, "application/yaml; charset=utf-8", yaml);
+        });
+
+        httpServer.setExecutor(Executors.newCachedThreadPool());
+        httpServer.start();
+        return new ApiServer(config, connection, httpServer, openApiPath);
+    }
+
+    public ApiConfig config() {
+        return config;
+    }
+
+    /** Actual bound address after start (port may be ephemeral if {@code port == 0}). */
+    public InetSocketAddress boundAddress() {
+        return httpServer.getAddress();
+    }
+
+    public int boundPort() {
+        return httpServer.getAddress().getPort();
+    }
+
+    public Path openApiPath() {
+        return openApiPath;
+    }
+
+    @Override
+    public void close() throws IOException {
+        httpServer.stop(0);
+        try {
+            connection.close();
+        } catch (Exception e) {
+            throw new IOException("Failed to close database connection", e);
+        }
+    }
+}
