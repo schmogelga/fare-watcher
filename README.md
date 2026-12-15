@@ -2,13 +2,14 @@
 
 Personal flight fare tracker with a modular core and pluggable connectors.
 
-Monorepo layout (MVP skeleton — no product logic yet):
+Monorepo layout:
 
 | Path | Role |
 | --- | --- |
-| `core/` | Java + Gradle domain/API host |
+| `core/` | Java + Gradle domain/API host (snapshot validator) |
 | `dashboard/` | Vite + React + TypeScript UI |
 | `scraper/` | Node + Playwright collector CLI |
+| `docs/` | Snapshot schema v1 + golden/invalid fixtures |
 | `data/snapshots/` | Snapshot file store (`incoming/`, `processed/`, `quarantine/`) |
 
 License: [MIT](./LICENSE).
@@ -24,9 +25,12 @@ License: [MIT](./LICENSE).
 
 ```bash
 cd core
+./gradlew test  # schema v1 validator + producer rules
 ./gradlew build
 ./gradlew run   # prints version banner
 ```
+
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`.
 
 ### Dashboard (`dashboard/`)
 
@@ -56,4 +60,4 @@ Empty snapshot folders (tracked via `.gitkeep`):
 - `data/snapshots/processed/` — after successful import (later)
 - `data/snapshots/quarantine/` — invalid payloads (later)
 
-Do not commit real SQLite DBs or snapshot JSON; local artifacts are gitignored.
+Do not commit real SQLite DBs or live scrape outputs; local artifacts under `data/` are gitignored. Checked-in golden fixtures under `docs/fixtures/` are intentional.
