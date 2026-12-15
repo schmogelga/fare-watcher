@@ -1,0 +1,76 @@
+package dev.farewatcher.core.http;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+
+import dev.farewatcher.core.aggregate.BestBuyMoment;
+import dev.farewatcher.core.aggregate.CheapestDeparture;
+import dev.farewatcher.core.aggregate.DailyMinPoint;
+
+/**
+ * Jackson helpers and response maps for the Core HTTP API.
+ */
+final class ApiJson {
+
+    static final ObjectMapper MAPPER = new ObjectMapper().disable(SerializationFeature.INDENT_OUTPUT);
+
+    private ApiJson() {}
+
+    static Map<String, Object> health() {
+        return Map.of("status", "ok");
+    }
+
+    static Map<String, Object> historyResponse(
+            String origin,
+            String destination,
+            List<String> departureDates,
+            List<DailyMinPoint> series,
+            Optional<CheapestDeparture> cheapest,
+            List<BestBuyMoment> bestBuys) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("origin", origin);
+        body.put("destination", destination);
+        body.put("departure_dates", List.copyOf(departureDates));
+        body.put("series", series.stream().map(ApiJson::seriesPoint).toList());
+        body.put("cheapest_departure", cheapest.map(ApiJson::cheapest).orElse(null));
+        body.put("best_buy_moments", bestBuys.stream().map(ApiJson::bestBuy).toList());
+        return body;
+    }
+
+    static Map<String, Object> error(String message) {
+        return Map.of("error", message);
+    }
+
+    private static Map<String, Object> seriesPoint(DailyMinPoint point) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("departure_date", point.departureDate());
+        map.put("calendar_day", point.calendarDay());
+        map.put("min_price", point.minPrice());
+        map.put("currency", point.currency());
+        return map;
+    }
+
+    private static Map<String, Object> cheapest(CheapestDeparture value) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("departure_date", value.departureDate());
+        map.put("price", value.price());
+        map.put("currency", value.currency());
+        map.put("as_of_calendar_day", value.asOfCalendarDay());
+        return map;
+    }
+
+    private static Map<String, Object> bestBuy(BestBuyMoment value) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("departure_date", value.departureDate());
+        map.put("calendar_day", value.calendarDay());
+        map.put("min_price", value.minPrice());
+        map.put("currency", value.currency());
+        return map;
+    }
+
+}

@@ -1,6 +1,8 @@
 package dev.farewatcher.core;
 
 import dev.farewatcher.core.db.Database;
+import dev.farewatcher.core.http.ApiConfig;
+import dev.farewatcher.core.http.ApiServer;
 import dev.farewatcher.core.ingest.ImportResult;
 import dev.farewatcher.core.ingest.SnapshotImporter;
 
@@ -10,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Core CLI entry point. Snapshot import (M2); aggregations live in
- * {@link dev.farewatcher.core.aggregate.FareAggregator} (M3). HTTP API arrives in M4.
+ * Core CLI entry point. Snapshot import (M2); aggregations in
+ * {@link dev.farewatcher.core.aggregate.FareAggregator} (M3); localhost HTTP API (M4).
  */
 public final class App {
 
@@ -31,6 +33,13 @@ public final class App {
             }
             return;
         }
+        if ("serve".equals(command)) {
+            int exit = runServe(List.of(args).subList(1, args.length));
+            if (exit != 0) {
+                System.exit(exit);
+            }
+            return;
+        }
 
         System.err.println("Unknown command: " + command);
         printUsage();
@@ -44,7 +53,6 @@ public final class App {
             return 2;
         }
 
-        Path snapshotFile = null;
         Path dbPath = Path.of("data/fare-watcher.db");
         Path processedDir = Path.of("data/snapshots/processed");
         Path quarantineDir = Path.of("data/snapshots/quarantine");
@@ -82,7 +90,7 @@ public final class App {
             printUsage();
             return 2;
         }
-        snapshotFile = Path.of(positional.get(0));
+        Path snapshotFile = Path.of(positional.get(0));
 
         try (Connection connection = Database.open(dbPath)) {
             SnapshotImporter importer = new SnapshotImporter(connection, processedDir, quarantineDir);
@@ -104,6 +112,60 @@ public final class App {
         }
     }
 
+    static int runServe(List<String> args) throws Exception {
+        String host = ApiConfig.DEFAULT_HOST;
+        int port = ApiConfig.DEFAULT_PORT;
+        Path dbPath = Path.of("data/fare-watcher.db");
+        Path openApiPath = defaultOpenApiPath();
+
+        for (int i = 0; i < args.size(); i++) {
+            String arg = args.get(i);
+            switch (arg) {
+                case "--host" -> host = requireValue(args, ++i, "--host");
+                case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
+                case "--db" -> dbPath = Path.of(requireValue(args, ++i, "--db"));
+                case "--openapi" -> openApiPath = Path.of(requireValue(args, ++i, "--openapi"));
+                case "--help", "-h" -> {
+                    printUsage();
+                    return 0;
+                }
+                default -> {
+                    System.err.println("Unknown option: " + arg);
+                    printUsage();
+                    return 2;
+                }
+            }
+        }
+
+        ApiConfig config = new ApiConfig(host, port, dbPath);
+        try (ApiServer server = ApiServer.start(config, openApiPath)) {
+            System.out.printf(
+                    "fare-watcher-core API listening on http://%s:%d (db=%s)%n",
+                    server.boundAddress().getHostString(),
+                    server.boundPort(),
+                    dbPath.toAbsolutePath());
+            // Block until JVM exit (Ctrl+C).
+            Thread.currentThread().join();
+        }
+        return 0;
+    }
+
+    /**
+     * Resolves the checked-in OpenAPI file whether the process is started from {@code core/}
+     * or the repo root.
+     */
+    static Path defaultOpenApiPath() {
+        Path fromCore = Path.of("../docs/openapi-v0.yaml");
+        if (java.nio.file.Files.isRegularFile(fromCore)) {
+            return fromCore;
+        }
+        Path fromRoot = Path.of("docs/openapi-v0.yaml");
+        if (java.nio.file.Files.isRegularFile(fromRoot)) {
+            return fromRoot;
+        }
+        return fromCore;
+    }
+
     private static String requireValue(List<String> args, int index, String option) {
         if (index >= args.size()) {
             throw new IllegalArgumentException("Missing value for " + option);
@@ -117,11 +179,15 @@ public final class App {
                 Usage:
                   fare-watcher-core
                   fare-watcher-core import <snapshot.json> [--db path] [--processed dir] [--quarantine dir]
+                  fare-watcher-core serve [--host 127.0.0.1] [--port 8080] [--db path] [--openapi path]
 
                 Defaults (from repo root):
                   --db data/fare-watcher.db
                   --processed data/snapshots/processed
                   --quarantine data/snapshots/quarantine
+                  --host 127.0.0.1
+                  --port 8080
+                  --openapi docs/openapi-v0.yaml (or ../docs/openapi-v0.yaml from core/)
                 """);
     }
 

@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: Fare Watcher Core HTTP API
+  version: 0.0.1
+  description: |
+    Localhost Core API (MVP M4). Default bind is `127.0.0.1` only.
+    Aggregation definitions match `docs/aggregation-rules-v0.md`.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Default local Core process
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      responses:
+        "200":
+          description: Process is accepting requests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /openapi.yaml:
+    get:
+      operationId: getOpenApi
+      summary: OpenAPI document (same file as docs/openapi-v0.yaml)
+      responses:
+        "200":
+          description: OpenAPI YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+        "404":
+          description: Spec file not found on disk
+  /v1/fares/history:
+    get:
+      operationId: getFareHistory
+      summary: Min-per-day series plus cheapest departure and best-buy moments
+      parameters:
+        - name: origin
+          in: query
+          required: true
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: true
+          schema:
+            type: string
+            example: LIS
+        - name: departure_date
+          in: query
+          required: true
+          description: Repeatable. Travel departure dates (`YYYY-MM-DD`).
+          schema:
+            type: array
+            items:
+              type: string
+              format: date
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: Series and insights for the selected route/dates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareHistoryResponse"
+        "400":
+          description: Missing required query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    SeriesPoint:
+      type: object
+      required: [departure_date, calendar_day, min_price, currency]
+      properties:
+        departure_date:
+          type: string
+          format: date
+        calendar_day:
+          type: string
+          format: date
+          description: UTC calendar day of collection (`collected_at` date prefix)
+        min_price:
+          type: number
+        currency:
+          type: string
+    CheapestDeparture:
+      type: object
+      required: [departure_date, price, currency, as_of_calendar_day]
+      properties:
+        departure_date:
+          type: string
+          format: date
+        price:
+          type: number
+          description: Latest calendar-day min for this departure
+        currency:
+          type: string
+        as_of_calendar_day:
+          type: string
+          format: date
+    BestBuyMoment:
+      type: object
+      required: [departure_date, calendar_day, min_price, currency]
+      properties:
+        departure_date:
+          type: string
+          format: date
+        calendar_day:
+          type: string
+          format: date
+          description: UTC day of the global min for this departure (earliest if tied)
+        min_price:
+          type: number
+        currency:
+          type: string
+    FareHistoryResponse:
+      type: object
+      required:
+        - origin
+        - destination
+        - departure_dates
+        - series
+        - cheapest_departure
+        - best_buy_moments
+      properties:
+        origin:
+          type: string
+        destination:
+          type: string
+        departure_dates:
+          type: array
+          items:
+            type: string
+            format: date
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeriesPoint"
+        cheapest_departure:
+          oneOf:
+            - $ref: "#/components/schemas/CheapestDeparture"
+            - type: "null"
+          description: Null when no matching fare points
+        best_buy_moments:
+          type: array
+          description: One entry per selected departure that has history
+          items:
+            $ref: "#/components/schemas/BestBuyMoment"

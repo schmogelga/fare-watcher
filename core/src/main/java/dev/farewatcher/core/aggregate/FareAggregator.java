@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Aggregation rules over raw {@code fare_points} (M3). No HTTP surface — queries only.
+ * Aggregation rules over raw {@code fare_points} (M3). Exposed by the Core HTTP API (M4).
  *
  * <h2>Definitions</h2>
  * <ul>
