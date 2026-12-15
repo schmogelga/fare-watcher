@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { parseArgs } from "../src/args.js";
+
+describe("parseArgs", () => {
+  it("parses required route and date window", () => {
+    const { config } = parseArgs([
+      "--origin",
+      "poa",
+      "--destination",
+      "lis",
+      "--from-date",
+      "2027-09-01",
+      "--to-date",
+      "2027-10-31",
+      "--out-dir",
+      "/tmp/incoming",
+      "--fixture",
+      "/tmp/f.html",
+    ]);
+    assert.equal(config.origin, "POA");
+    assert.equal(config.destination, "LIS");
+    assert.equal(config.fromDate, "2027-09-01");
+    assert.equal(config.toDate, "2027-10-31");
+    assert.equal(config.outDir, "/tmp/incoming");
+    assert.equal(config.source, "playwright-generic");
+  });
+
+  it("rejects inverted date window", () => {
+    assert.throws(
+      () =>
+        parseArgs([
+          "--origin",
+          "POA",
+          "--destination",
+          "LIS",
+          "--from-date",
+          "2027-11-01",
+          "--to-date",
+          "2027-10-01",
+        ]),
+      /from-date must be on or before/,
+    );
+  });
+
+  it("rejects missing origin", () => {
+    assert.throws(
+      () =>
+        parseArgs([
+          "--destination",
+          "LIS",
+          "--from-date",
+          "2027-09-01",
+          "--to-date",
+          "2027-10-31",
+        ]),
+      /Missing required option: --origin/,
+    );
+  });
+
+  it("returns help / version flags", () => {
+    assert.deepEqual(parseArgs(["--help"]), { help: true });
+    assert.deepEqual(parseArgs(["-V"]), { version: true });
+  });
+});

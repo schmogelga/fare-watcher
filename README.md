@@ -68,14 +68,19 @@ Details: [`dashboard/README.md`](./dashboard/README.md).
 
 ### Scraper (`scraper/`)
 
+Offline HTML fixture → schema v1 snapshot under `data/snapshots/incoming/` (M6.1–M6.3). No live network scrape (`M6.4` deferred). Cron/systemd examples: [`scraper/README.md`](./scraper/README.md).
+
 ```bash
 cd scraper
 npm install
+npm test
 node bin/cli.js --help
-node bin/cli.js --version
+node bin/cli.js \
+  --origin POA --destination LIS \
+  --from-date 2027-09-01 --to-date 2027-10-31
 ```
 
-Playwright is declared as a dependency; M0 does **not** run a live scrape.
+Playwright remains a declared dependency for a future live connector; the fixture path does not launch a browser.
 
 ## Data directories
 

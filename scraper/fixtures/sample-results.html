@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mock fare search results</title>
+  </head>
+  <body>
+    <!-- Offline HTML fixture for M6.1. Each result uses data-* attributes. -->
+    <main id="results">
+      <article
+        class="fare-result"
+        data-departure-date="2027-09-10"
+        data-price="3120.00"
+        data-currency="BRL"
+      >
+        Flight A — morning
+      </article>
+      <!-- Duplicate date; producer must keep the minimum price (2890.5). -->
+      <article
+        class="fare-result"
+        data-departure-date="2027-09-10"
+        data-price="2890.50"
+        data-currency="BRL"
+      >
+        Flight B — evening
+      </article>
+      <article
+        class="fare-result"
+        data-departure-date="2027-09-17"
+        data-price="3120.00"
+        data-currency="BRL"
+      >
+        Flight C
+      </article>
+      <article
+        class="fare-result"
+        data-departure-date="2027-10-01"
+        data-price="2750.00"
+        data-currency="BRL"
+      >
+        Flight D
+      </article>
+      <!-- Outside a typical Sep–Sep window; filtered by CLI date window. -->
+      <article
+        class="fare-result"
+        data-departure-date="2027-11-15"
+        data-price="1999.00"
+        data-currency="BRL"
+      >
+        Flight E — later
+      </article>
+    </main>
+  </body>
+</html>
