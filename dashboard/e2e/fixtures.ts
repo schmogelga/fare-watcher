@@ -1,0 +1,62 @@
+import type { FareHistoryResponse } from '../src/api/types'
+
+export const sampleHistory: FareHistoryResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: ['2027-09-10', '2027-09-17'],
+  series: [
+    {
+      departure_date: '2027-09-10',
+      calendar_day: '2026-12-01',
+      min_price: 920,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-09-10',
+      calendar_day: '2026-12-02',
+      min_price: 880,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-09-17',
+      calendar_day: '2026-12-01',
+      min_price: 810,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-09-17',
+      calendar_day: '2026-12-02',
+      min_price: 795,
+      currency: 'BRL',
+    },
+  ],
+  cheapest_departure: {
+    departure_date: '2027-09-17',
+    price: 795,
+    currency: 'BRL',
+    as_of_calendar_day: '2026-12-02',
+  },
+  best_buy_moments: [
+    {
+      departure_date: '2027-09-10',
+      calendar_day: '2026-12-02',
+      min_price: 880,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-09-17',
+      calendar_day: '2026-12-02',
+      min_price: 795,
+      currency: 'BRL',
+    },
+  ],
+}
+
+export const emptyHistory: FareHistoryResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: ['2027-09-10', '2027-09-17'],
+  series: [],
+  cheapest_departure: null,
+  best_buy_moments: [],
+}

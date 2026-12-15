@@ -1,32 +1,27 @@
-# React + TypeScript + Vite
+# Fare Watcher — Dashboard (M5)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Vite + React + TypeScript UI for fare history: route + multi-date selection, Recharts lines, cheapest departure / best-buy highlights, and empty/API error states.
 
-Currently, two official plugins are available:
+## Prerequisites
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 20+
+- Core HTTP API on `127.0.0.1:8080` when loading live data (`cd ../core && ./gradlew run --args='serve'`)
 
-## React Compiler
+## Scripts
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev          # http://127.0.0.1:5173 — proxies /api → Core
+npm run build
+npm run test         # Vitest unit tests
+npm run test:e2e     # Playwright (mocked Core API)
+npm run test:all
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Calling Core
+
+- Default: browser requests go to `/api/...`; Vite rewrites to `http://127.0.0.1:8080/...`.
+- Override proxy target: `FARE_WATCHER_API_PROXY=http://127.0.0.1:8080 npm run dev`
+- Call Core directly (no proxy): set `VITE_API_BASE_URL=http://127.0.0.1:8080` when building or running Vite.
+
+History endpoint: `GET /v1/fares/history?origin=&destination=&departure_date=` (see [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml)).
