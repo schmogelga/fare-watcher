@@ -53,12 +53,18 @@ Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schem
 
 ### Dashboard (`dashboard/`)
 
+MVP M5 UI: route + multi-date selection, Recharts history lines, cheapest departure / best-buy highlights, empty and API error states. Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
+
 ```bash
 cd dashboard
 npm install
 npm run build
-npm run dev     # local Vite dev server
+npm run test         # Vitest
+npm run test:e2e     # Playwright with mocked Core API
+npm run dev          # proxies /api → http://127.0.0.1:8080
 ```
+
+Details: [`dashboard/README.md`](./dashboard/README.md).
 
 ### Scraper (`scraper/`)
 

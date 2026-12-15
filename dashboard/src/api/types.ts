@@ -1,0 +1,47 @@
+/** Types aligned with docs/openapi-v0.yaml FareHistoryResponse. */
+
+export type SeriesPoint = {
+  departure_date: string
+  calendar_day: string
+  min_price: number
+  currency: string
+}
+
+export type CheapestDeparture = {
+  departure_date: string
+  price: number
+  currency: string
+  as_of_calendar_day: string
+}
+
+export type BestBuyMoment = {
+  departure_date: string
+  calendar_day: string
+  min_price: number
+  currency: string
+}
+
+export type FareHistoryResponse = {
+  origin: string
+  destination: string
+  departure_dates: string[]
+  series: SeriesPoint[]
+  cheapest_departure: CheapestDeparture | null
+  best_buy_moments: BestBuyMoment[]
+}
+
+export type ApiErrorBody = {
+  error: string
+}
+
+export class FareApiError extends Error {
+  readonly status: number
+  readonly body: string
+
+  constructor(status: number, body: string) {
+    super(body || `API request failed with status ${status}`)
+    this.name = 'FareApiError'
+    this.status = status
+    this.body = body
+  }
+}
