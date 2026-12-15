@@ -1,34 +1,39 @@
 #!/usr/bin/env node
 
-const VERSION = "0.0.1";
+import { createRequire } from "node:module";
+import { parseArgs, printHelp } from "../src/args.js";
+import { runCollect } from "../src/run.js";
 
-const args = process.argv.slice(2);
+const require = createRequire(import.meta.url);
+const { version: VERSION } = require("../package.json");
 
-if (args.includes("--version") || args.includes("-V")) {
-  console.log(VERSION);
-  process.exit(0);
+async function main() {
+  let parsed;
+  try {
+    parsed = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(err.message);
+    console.error();
+    console.error(printHelp(VERSION));
+    process.exit(1);
+  }
+
+  if (parsed.help) {
+    console.log(printHelp(VERSION));
+    process.exit(0);
+  }
+  if (parsed.version) {
+    console.log(VERSION);
+    process.exit(0);
+  }
+
+  try {
+    const { path, snapshot } = await runCollect(parsed.config);
+    console.log(`Wrote snapshot (${snapshot.fares.length} fares): ${path}`);
+  } catch (err) {
+    console.error(`Scrape failed: ${err.message}`);
+    process.exit(1);
+  }
 }
 
-if (args.includes("--help") || args.includes("-h") || args.length === 0) {
-  printHelp();
-  process.exit(0);
-}
-
-console.error(`Unknown option: ${args.join(" ")}`);
-printHelp();
-process.exit(1);
-
-function printHelp() {
-  console.log(`fare-watcher-scraper ${VERSION}
-
-Usage:
-  fare-watcher-scraper [options]
-
-Options:
-  -h, --help     Show this help and exit
-  -V, --version  Print version and exit
-
-M0 skeleton only — no live scrape yet.
-Snapshots will write under data/snapshots/incoming/ in later slices.
-`);
-}
+main();

@@ -2,14 +2,16 @@
   "name": "@fare-watcher/scraper",
   "version": "0.0.1",
   "private": true,
-  "description": "Fare Watcher scraper skeleton (Node + Playwright; no live scrape in M0)",
+  "description": "Fare Watcher scraper — offline HTML fixtures to schema v1 snapshots (M6)",
   "type": "module",
   "bin": {
     "fare-watcher-scraper": "./bin/cli.js"
   },
   "scripts": {
     "start": "node ./bin/cli.js",
-    "help": "node ./bin/cli.js --help"
+    "help": "node ./bin/cli.js --help",
+    "test": "node --test test/**/*.test.js",
+    "collect": "node ./bin/cli.js"
   },
   "engines": {
     "node": ">=20"
