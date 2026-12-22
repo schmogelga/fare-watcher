@@ -11,6 +11,7 @@ Monorepo layout:
 | `scraper/` | Node + Playwright collector CLI |
 | `docs/` | Snapshot schema v1 + golden/invalid fixtures |
 | `data/snapshots/` | Snapshot file store (`incoming/`, `processed/`, `quarantine/`) |
+| `data/logs/` | Live scraper step log (`scraper.log`) |
 
 License: [MIT](./LICENSE).
 
@@ -47,6 +48,8 @@ Live fares come from `https://www.google.com/travel/flights`. For a chosen origi
 
 Search is anonymous. The repo stores no account credentials, cookies, or card data. There is no paid fare API. A live collect can fail if the site does not show calendar prices; the CLI then exits non-zero and does not write a success snapshot.
 
+A live collect writes one short step line at a time to the terminal and to `data/logs/scraper.log`: opened the page, selected one-way, filled origin and destination, opened the calendar, moved to the start date, and whether prices appeared. Each live collect replaces that log file with the current run. Success also logs how many days were kept and the page currency. Failure logs the last completed step and the error text. Lines contain only route, dates, step, and error. Fixture collect stays quieter. If Collect fares fails, Control shows the Core error plus the last scraper log lines.
+
 Install scraper packages and Playwright browsers first. Start Core `serve` from `core/`. Gradle runs the process with that directory as the working directory, so repo paths use `../`. These flags point collect at the scraper CLI and the snapshot folders:
 
 ```bash
@@ -68,7 +71,7 @@ npm run dev
 Then in the browser:
 
 1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
-2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed.
+2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed. On failure, Control shows the Core error and the last lines from `data/logs/scraper.log`.
 3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
 4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
 5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
@@ -206,6 +209,7 @@ Snapshot folders (tracked via `.gitkeep`) and SQLite DB:
 - `data/snapshots/incoming/` — scraper / manual drop for import
 - `data/snapshots/processed/` — after successful import
 - `data/snapshots/quarantine/` — invalid payloads (no DB insert)
+- `data/logs/scraper.log` — live collect step lines (gitignored)
 - `data/fare-watcher.db` — SQLite (created on first import or `serve`; gitignored)
 
 Do not commit real SQLite DBs or live scrape outputs; local artifacts under `data/` are gitignored. Checked-in golden fixtures under `docs/fixtures/` are intentional.

@@ -201,6 +201,7 @@ button:disabled {
 
 .status-body {
   color: var(--text);
+  white-space: pre-wrap;
 }
 
 .status-info {

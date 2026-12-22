@@ -322,10 +322,12 @@ paths:
       summary: Start the scraper CLI, then import the snapshot on the serve database
       description: |
         Starts the scraper CLI as a separate process with origin, destination, the inclusive
-        date window, and `--out-dir`, then imports the snapshot file on the serve database.
-        Core waits up to **180 seconds** for that process. A timeout returns **504**.
+        date window, `--out-dir`, and `--log-file`, then imports the snapshot file on the serve
+        database. Core waits up to **180 seconds** for that process. A timeout returns **504**.
         Omitting `--fixture` on the CLI selects the live calendar path. Pass `--fixture` for
-        offline collect.
+        offline collect. A live collect writes short step lines to `data/logs/scraper.log`.
+        On scraper failure or timeout, Core includes the last log lines in the error so Control
+        can show them.
       requestBody:
         required: true
         content:
@@ -352,7 +354,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CollectQuarantinedResponse"
         "502":
-          description: Scraper process failed or did not write a snapshot
+          description: Scraper process failed or did not write a snapshot; the error includes the last scraper log lines when the log file is present
           content:
             application/json:
               schema:

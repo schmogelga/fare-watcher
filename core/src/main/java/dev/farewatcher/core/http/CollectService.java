@@ -33,7 +33,10 @@ final class CollectService {
     private static final Pattern SNAPSHOT_LINE =
             Pattern.compile("^Wrote snapshot \\(\\d+ fares\\): (.+)$");
     static final long SCRAPE_TIMEOUT_SECONDS = 180;
+    static final int LAST_SCRAPE_LOG_LINES = 12;
     private static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(SCRAPE_TIMEOUT_SECONDS);
+    private static final Pattern UNSAFE_LOG =
+            Pattern.compile("(?i)<\\s*html|cookie\\s*[:=]|password\\s*[:=]|authorization\\s*[:=]");
     private static final Pattern IATA = Pattern.compile("^[A-Z]{3}$");
     private static final Pattern ISO_DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
 
@@ -109,6 +112,8 @@ final class CollectService {
         command.add(toDate);
         command.add("--out-dir");
         command.add(settings.incomingDir().toAbsolutePath().toString());
+        command.add("--log-file");
+        command.add(settings.logFile().toAbsolutePath().toString());
 
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(false);
@@ -138,7 +143,11 @@ final class CollectService {
                 process.destroyForcibly();
                 process.waitFor(5, TimeUnit.SECONDS);
                 throw new CollectException(
-                        504, "Scraper process timed out after " + SCRAPE_TIMEOUT_SECONDS + " seconds");
+                        504,
+                        withLastScrapeLog(
+                                "Scraper process timed out after "
+                                        + SCRAPE_TIMEOUT_SECONDS
+                                        + " seconds"));
             }
             stdout = stdoutFuture.get();
             stderr = stderrFuture.get();
@@ -149,17 +158,67 @@ final class CollectService {
             readers.shutdownNow();
         }
         if (process.exitValue() != 0) {
-            String detail = stderr.isBlank() ? stdout : stderr;
             throw new CollectException(
-                    502, "Scraper process failed (exit " + process.exitValue() + "): " + detail.trim());
+                    502,
+                    withLastScrapeLog(
+                            "Scraper process failed (exit "
+                                    + process.exitValue()
+                                    + "): "
+                                    + scrapeFailureDetail(stdout, stderr)));
         }
 
         Path snapshot = snapshotPathFromStdout(stdout);
         if (snapshot == null || !Files.isRegularFile(snapshot)) {
             throw new CollectException(
-                    502, "Scraper did not write a snapshot file. Output: " + stdout.trim());
+                    502,
+                    withLastScrapeLog(
+                            "Scraper did not write a snapshot file. Output: " + stdout.trim()));
         }
         return snapshot;
+    }
+
+    private String withLastScrapeLog(String message) {
+        String logs = lastScrapeLogLines();
+        if (logs.isBlank()) {
+            return message;
+        }
+        return message + "\nLast scraper log:\n" + logs;
+    }
+
+    private String lastScrapeLogLines() {
+        Path logFile = settings.logFile();
+        if (!Files.isRegularFile(logFile)) {
+            return "";
+        }
+        try {
+            List<String> lines = Files.readAllLines(logFile, StandardCharsets.UTF_8);
+            List<String> kept = new ArrayList<>();
+            for (String line : lines) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || UNSAFE_LOG.matcher(trimmed).find()) {
+                    continue;
+                }
+                kept.add(trimmed);
+            }
+            int from = Math.max(0, kept.size() - LAST_SCRAPE_LOG_LINES);
+            return String.join("\n", kept.subList(from, kept.size()));
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    static String scrapeFailureDetail(String stdout, String stderr) {
+        String detail = stderr == null || stderr.isBlank() ? stdout : stderr;
+        if (detail == null) {
+            return "";
+        }
+        for (String line : detail.split("\\R")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("Scrape failed:")) {
+                return trimmed;
+            }
+        }
+        return detail.trim();
     }
 
     private static String readFully(InputStream stream) throws IOException {

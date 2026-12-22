@@ -151,7 +151,12 @@ public final class App {
 
         CollectSettings collectSettings =
                 new CollectSettings(
-                        nodeExecutable, scraperScript, incomingDir, processedDir, quarantineDir);
+                        nodeExecutable,
+                        scraperScript,
+                        incomingDir,
+                        processedDir,
+                        quarantineDir,
+                        CollectSettings.defaults().logFile());
         ApiConfig config = new ApiConfig(host, port, dbPath, collectSettings);
         try (ApiServer server = ApiServer.start(config, openApiPath)) {
             System.out.printf(

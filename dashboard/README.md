@@ -36,7 +36,7 @@ npm run test:all
 1. Start Core and `npm run dev` as above. Install Playwright Chromium in `scraper/` before a live collect.
 2. Open http://localhost:5173 → **Control**.
 3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive one-way window.
-4. Click **Collect fares**. Core waits up to **180 seconds**. Wait for **Collection finished**, or read the error if the live collect failed.
+4. Click **Collect fares**. Core waits up to **180 seconds**. Wait for **Collection finished**, or read the error if the live collect failed. On failure, Control shows the Core error and the last scraper log lines.
 5. Open **Results**, select the same route and window, click **Load history**.
 6. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
 7. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.

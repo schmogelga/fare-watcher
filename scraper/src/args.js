@@ -4,6 +4,7 @@
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { defaultLogFile } from "./scrapeLog.js";
 
 const DEFAULT_SOURCE = "playwright-generic";
 const DEFAULT_CURRENCY = "BRL";
@@ -23,6 +24,7 @@ const SCRAPER_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..
  * @property {string} currency
  * @property {string} tripType
  * @property {string | null} collectedAt ISO-8601 instant override (tests)
+ * @property {string} logFile live-collect step log path
  */
 
 /**
@@ -80,6 +82,7 @@ export function parseArgs(argv) {
       currency: (flags.currency ?? DEFAULT_CURRENCY).toUpperCase(),
       tripType: flags["trip-type"] ?? DEFAULT_TRIP_TYPE,
       collectedAt: flags["collected-at"] ?? null,
+      logFile: flags["log-file"] ?? defaultLogFile(),
     },
   };
 }
@@ -130,6 +133,7 @@ Options:
   --currency <code>       ISO 4217 currency (default: BRL)
   --trip-type <type>      Trip type (default: one_way)
   --collected-at <iso>    Override collected_at instant (tests / dry-run)
+  --log-file <path>       Live step log (default: data/logs/scraper.log)
   -h, --help              Show this help and exit
   -V, --version           Print version and exit
 

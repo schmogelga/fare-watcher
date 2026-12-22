@@ -43,6 +43,23 @@ describe("parseArgs", () => {
     assert.equal(config.fixturePath, null);
     assert.equal(config.origin, "POA");
     assert.equal(config.destination, "LIS");
+    assert.match(config.logFile.replaceAll("\\", "/"), /data\/logs\/scraper\.log$/);
+  });
+
+  it("accepts --log-file for the live step log", () => {
+    const { config } = parseArgs([
+      "--origin",
+      "POA",
+      "--destination",
+      "LIS",
+      "--from-date",
+      "2027-09-01",
+      "--to-date",
+      "2027-10-31",
+      "--log-file",
+      "/tmp/fw-scraper.log",
+    ]);
+    assert.equal(config.logFile, "/tmp/fw-scraper.log");
   });
 
   it("rejects inverted date window", () => {

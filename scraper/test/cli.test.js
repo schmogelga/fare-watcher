@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { access, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,8 +54,10 @@ describe("CLI live or fixture", () => {
       ]);
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /^Wrote snapshot \(3 fares\): /m);
+      assert.equal(result.stderr.includes("opened the page"), false);
       const files = await readdir(outDir);
       assert.equal(files.length, 1);
+      await assert.rejects(access(path.join(outDir, "scraper.log")));
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }
@@ -83,6 +85,7 @@ describe("CLI live or fixture", () => {
       );
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /^Wrote snapshot \(3 fares\): /m);
+      assert.equal(result.stderr.includes("opened the page"), false);
       const files = await readdir(outDir);
       assert.equal(files.length, 1);
     } finally {
@@ -92,6 +95,7 @@ describe("CLI live or fixture", () => {
 
   it("exits non-zero on live failure and writes no snapshot", async () => {
     const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-cli-"));
+    const logFile = path.join(outDir, "scraper.log");
     try {
       const result = await runCli(
         [
@@ -105,13 +109,17 @@ describe("CLI live or fixture", () => {
           "2027-10-31",
           "--out-dir",
           outDir,
+          "--log-file",
+          logFile,
         ],
         { FARE_WATCHER_LIVE_SAMPLE: path.join(root, "fixtures", "missing-live-sample.json") },
       );
       assert.equal(result.code, 1);
       assert.match(result.stderr, /Scrape failed:/);
+      assert.equal(result.stderr.includes("opened the page"), false);
       const files = await readdir(outDir);
-      assert.equal(files.length, 0);
+      assert.equal(files.filter((name) => name.endsWith(".json")).length, 0);
+      await assert.rejects(access(logFile));
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }
