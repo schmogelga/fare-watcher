@@ -8,6 +8,7 @@ from_date=""
 to_date=""
 out_dir=""
 collected_at="${STUB_COLLECTED_AT:-2026-12-15T14:30:00Z}"
+argv=("$@")
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -27,6 +28,7 @@ if [[ -z "$origin" || -z "$destination" || -z "$from_date" || -z "$to_date" || -
 fi
 
 mkdir -p "$out_dir"
+printf '%s\n' "${argv[@]}" > "$out_dir/.collect-argv"
 stamp="${collected_at//[:.]/-}"
 path="$out_dir/playwright-generic_${origin}-${destination}_${stamp}.json"
 cat > "$path" <<EOF

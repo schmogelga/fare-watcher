@@ -319,7 +319,13 @@ paths:
   /v1/collect:
     post:
       operationId: postCollect
-      summary: Start the fixture scraper, then import the snapshot on the serve database
+      summary: Start the scraper CLI, then import the snapshot on the serve database
+      description: |
+        Starts the scraper CLI as a separate process with origin, destination, the inclusive
+        date window, and `--out-dir`, then imports the snapshot file on the serve database.
+        Core waits up to **180 seconds** for that process. A timeout returns **504**.
+        Omitting `--fixture` on the CLI selects the live calendar path. Pass `--fixture` for
+        offline collect.
       requestBody:
         required: true
         content:
@@ -353,6 +359,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "503":
           description: Node executable or scraper path is missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          description: Scraper process timed out after 180 seconds
           content:
             application/json:
               schema:

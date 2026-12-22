@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * C5 collect orchestration against a stub scraper process (no network).
+ * Collect orchestration against a stub or fixture scraper process (no network).
  */
 class CollectApiTest {
 
@@ -52,15 +52,22 @@ class CollectApiTest {
     }
 
     @Test
+    void collectWaitIs180Seconds() {
+        assertEquals(180, CollectService.SCRAPE_TIMEOUT_SECONDS);
+    }
+
+    @Test
     void collectImportsSnapshotOnServeConnection() throws Exception {
         HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-10", "2027-09-17");
         assertEquals(200, response.statusCode());
         JsonNode body = ApiJson.MAPPER.readTree(response.body());
         assertEquals("imported", body.get("status").asText());
         assertEquals(1, body.get("inserted_rows").asInt());
-        try (var processed = Files.list(processedDir); var incoming = Files.list(incomingDir)) {
+        try (var processed = Files.list(processedDir);
+                var incomingSnapshots =
+                        Files.list(incomingDir).filter(path -> path.getFileName().toString().endsWith(".json"))) {
             assertTrue(processed.findAny().isPresent());
-            assertEquals(0, incoming.count());
+            assertEquals(0, incomingSnapshots.count());
         }
 
         HttpResponse<String> dates =
@@ -142,6 +149,53 @@ class CollectApiTest {
         HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-17", "2027-09-10");
         assertEquals(400, response.statusCode());
         assertTrue(response.body().contains("from_date must be on or before to_date"));
+    }
+
+    @Test
+    void collectPassesRouteAndWindowWithoutFixtureFlag() throws Exception {
+        HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-10", "2027-09-17");
+        assertEquals(200, response.statusCode());
+        String argv = Files.readString(incomingDir.resolve(".collect-argv"));
+        assertTrue(argv.contains("--origin\nPOA"));
+        assertTrue(argv.contains("--destination\nLIS"));
+        assertTrue(argv.contains("--from-date\n2027-09-10"));
+        assertTrue(argv.contains("--to-date\n2027-09-17"));
+        assertTrue(argv.contains("--out-dir\n" + incomingDir.toAbsolutePath()));
+        assertTrue(!argv.contains("--fixture"));
+    }
+
+    @Test
+    void fixtureCliCollectImportsSnapshot() throws Exception {
+        server.close();
+        startServer(stub("fixture-cli-scraper.sh"), Path.of("/bin/bash"));
+
+        HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-10", "2027-09-17");
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals("imported", body.get("status").asText());
+        assertTrue(body.get("inserted_rows").asInt() >= 1);
+        try (var processed = Files.list(processedDir)) {
+            assertTrue(processed.findAny().isPresent());
+        }
+    }
+
+    @Test
+    void liveSampleCliCollectImportsSnapshot() throws Exception {
+        server.close();
+        startServer(stub("live-sample-cli-scraper.sh"), Path.of("/bin/bash"));
+
+        HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-10", "2027-09-17");
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals("imported", body.get("status").asText());
+        assertEquals(2, body.get("inserted_rows").asInt());
+
+        HttpResponse<String> dates = get("/v1/fares/departures?origin=POA&destination=LIS");
+        JsonNode inventory = ApiJson.MAPPER.readTree(dates.body());
+        assertEquals(2, inventory.get("departure_dates").size());
+        try (var processed = Files.list(processedDir)) {
+            assertTrue(processed.findAny().isPresent());
+        }
     }
 
     private void startServer(Path scraper, Path node) throws Exception {

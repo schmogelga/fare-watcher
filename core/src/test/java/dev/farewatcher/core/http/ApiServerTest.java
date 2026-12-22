@@ -179,6 +179,7 @@ class ApiServerTest {
         assertTrue(yaml.contains("cheapest_departure"));
         assertTrue(yaml.contains("best_buy_moments"));
         assertTrue(yaml.contains("127.0.0.1"));
+        assertTrue(yaml.contains("180 seconds"));
 
         HttpResponse<String> response = get("/openapi.yaml");
         assertEquals(200, response.statusCode());
