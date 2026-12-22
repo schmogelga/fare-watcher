@@ -86,6 +86,39 @@ class TrackedCollectScheduleTest {
     }
 
     @Test
+    void deletedTrackingIsSkippedOnTheNextSlot() throws Exception {
+        start(saoPaulo(2026, 12, 22, 9, 0, 0), stub("stub-scraper-record-order.sh"));
+        long kept = register("POA", "LIS", "2027-09-10", "2027-09-17");
+        long removed = register("GRU", "OPO", "2027-11-01", "2027-11-20");
+
+        clock.set(saoPaulo(2026, 12, 22, 10, 0, 0));
+        waitForRunCount(kept, 1);
+        waitForRunCount(removed, 1);
+
+        HttpResponse<String> deleted = delete("/v1/tracked-routes?id=" + removed);
+        assertEquals(200, deleted.statusCode());
+        assertEquals(1, ApiJson.MAPPER.readTree(deleted.body()).get("deleted_rows").asInt());
+
+        clock.set(saoPaulo(2026, 12, 22, 16, 0, 0));
+        waitForRunCount(kept, 2);
+        Thread.sleep(300);
+        JsonNode keptRuns =
+                ApiJson.MAPPER.readTree(
+                                get(
+                                                "/v1/collect-runs?origin=GRU&destination=OPO&from_date=2027-11-01&to_date=2027-11-20")
+                                        .body())
+                        .get("runs");
+        assertEquals(1, keptRuns.size());
+        assertEquals(
+                List.of(
+                        "POA LIS 2027-09-10 2027-09-17",
+                        "GRU OPO 2027-11-01 2027-11-20",
+                        "POA LIS 2027-09-10 2027-09-17"),
+                Files.readAllLines(incomingDir.resolve(".collect-order")));
+        assertEquals(0, getRuns(removed).get("runs").size());
+    }
+
+    @Test
     void missedSlotDoesNotCatchUpWhenServeStartsLate() throws Exception {
         start(saoPaulo(2026, 12, 22, 10, 5, 0), stub("stub-scraper-record-order.sh"));
         long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
@@ -233,6 +266,18 @@ class TrackedCollectScheduleTest {
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                         .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> delete(String pathAndQuery) throws Exception {
+        URI uri =
+                URI.create(
+                        "http://"
+                                + server.boundAddress().getHostString()
+                                + ":"
+                                + server.boundPort()
+                                + pathAndQuery);
+        HttpRequest request = HttpRequest.newBuilder(uri).DELETE().build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 

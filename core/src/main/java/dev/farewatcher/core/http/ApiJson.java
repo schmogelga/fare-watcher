@@ -89,9 +89,20 @@ final class ApiJson {
     }
 
     static Map<String, Object> collectRunsResponse(long trackedRouteId, List<CollectRun> runs) {
+        return collectRunsResponse(Long.valueOf(trackedRouteId), runs);
+    }
+
+    static Map<String, Object> collectRunsResponse(Long trackedRouteId, List<CollectRun> runs) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("tracked_route_id", trackedRouteId);
         body.put("runs", runs.stream().map(ApiJson::collectRun).toList());
+        return body;
+    }
+
+    static Map<String, Object> deletedTrackedRoute(long id, int deletedRows) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", id);
+        body.put("deleted_rows", deletedRows);
         return body;
     }
 

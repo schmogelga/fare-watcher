@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4 + tracking delete). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -441,7 +441,7 @@ paths:
         Saves origin, destination, and the inclusive one-way departure window. The same
         origin-destination pair may be registered more than once with different windows.
         Origin and destination must be 3-letter IATA codes present in the airport catalog.
-        `from_date` must be on or before `to_date`. Unregister, pause, and edit are not in this pass.
+        `from_date` must be on or before `to_date`. Pause and edit are not in this pass.
       requestBody:
         required: true
         content:
@@ -473,19 +473,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /v1/collect-runs:
-    get:
-      operationId: getCollectRuns
-      summary: List Collect runs for one selected tracked route
+    delete:
+      operationId: deleteTrackedRoute
+      summary: Delete one tracked-route registration
       description: |
-        Returns Collect runs whose origin, destination, and departure window match the selected
-        tracked route, newest first. Each run includes the saved scraper log. An empty log is
-        the empty string. Manual Collect fares and later scheduled Collects both appear.
-        Incoming-folder imports that were not Collect runs stay out. An unknown
-        `tracked_route_id` or a registered route with no runs returns HTTP 200 with an empty
-        `runs` list.
+        Removes only the tracked-route row identified by `id`. Future scheduled Collect for that
+        registration stops. Imported fare snapshots, Results history, and Collect runs with saved
+        scraper logs stay. Airports and snapshot files stay. A missing registration returns HTTP
+        200 with `deleted_rows` 0.
       parameters:
-        - name: tracked_route_id
+        - name: id
           in: query
           required: true
           schema:
@@ -494,13 +491,83 @@ paths:
             example: 1
       responses:
         "200":
-          description: Collect runs for that tracked route, newest first
+          description: Tracking deleted, or already absent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackedRouteDeleteResponse"
+        "400":
+          description: Missing or invalid `id`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/collect-runs:
+    get:
+      operationId: getCollectRuns
+      summary: List Collect runs, including after tracking is deleted
+      description: |
+        Returns Collect runs newest first. Each run includes the saved scraper log. An empty log
+        is the empty string. Manual Collect fares and later scheduled Collects both appear.
+        Incoming-folder imports that were not Collect runs stay out.
+        Pass `tracked_route_id` to list runs for one registered route. An unknown
+        `tracked_route_id` or a registered route with no runs returns HTTP 200 with an empty
+        `runs` list. After that tracking is deleted, the same runs stay readable with
+        `origin`, `destination`, `from_date`, and `to_date`, or by omitting every query
+        parameter to list every Collect run.
+      parameters:
+        - name: tracked_route_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            example: 1
+        - name: origin
+          in: query
+          required: false
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: false
+          schema:
+            type: string
+            example: LIS
+        - name: from_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Collect runs newest first
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CollectRunsResponse"
         "400":
-          description: Missing or invalid `tracked_route_id`
+          description: Invalid `tracked_route_id`, mixed id and window query, or incomplete window
           content:
             application/json:
               schema:
@@ -680,6 +747,16 @@ components:
         scraper_log:
           type: string
           description: Saved scraper log for this run. Empty string when the CLI wrote none.
+    TrackedRouteDeleteResponse:
+      type: object
+      required: [id, deleted_rows]
+      properties:
+        id:
+          type: integer
+          format: int64
+        deleted_rows:
+          type: integer
+          description: 1 when that registration was removed, 0 when it was already absent
     CollectRunsResponse:
       type: object
       required: [tracked_route_id, runs]
@@ -687,6 +764,8 @@ components:
         tracked_route_id:
           type: integer
           format: int64
+          nullable: true
+          description: Selected registration id, or null when listing by window or all runs
         runs:
           type: array
           items:

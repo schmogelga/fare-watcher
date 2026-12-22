@@ -46,6 +46,13 @@ public final class CollectRunRepository {
             ORDER BY id
             """;
 
+    private static final String LIST_ALL_NEWEST = """
+            SELECT id, origin, destination, from_date, to_date, trigger, status,
+                   started_at, finished_at, collected_at, error, scraper_log
+            FROM collect_runs
+            ORDER BY id DESC
+            """;
+
     private final Connection connection;
 
     public CollectRunRepository(Connection connection) {
@@ -128,8 +135,17 @@ public final class CollectRunRepository {
     }
 
     public List<CollectRun> listAll() throws SQLException {
+        return list(LIST_ALL);
+    }
+
+    /** Every Collect run, newest first. Tracking registration is not required. */
+    public List<CollectRun> listAllNewestFirst() throws SQLException {
+        return list(LIST_ALL_NEWEST);
+    }
+
+    private List<CollectRun> list(String sql) throws SQLException {
         List<CollectRun> runs = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement(LIST_ALL);
+        try (PreparedStatement statement = connection.prepareStatement(sql);
                 ResultSet rs = statement.executeQuery()) {
             while (rs.next()) {
                 runs.add(read(rs));

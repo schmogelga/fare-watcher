@@ -9,9 +9,18 @@ import {
   fetchCollections,
 } from './api/collections'
 import { postCollect } from './api/collect'
-import { fetchCollectRuns } from './api/collectRuns'
+import {
+  fetchAllCollectRuns,
+  fetchCollectRuns,
+  fetchCollectRunsForWindow,
+  type CollectRunWindow,
+} from './api/collectRuns'
 import { postIncomingImport } from './api/incomingImport'
-import { fetchTrackedRoutes, postTrackedRoute } from './api/trackedRoutes'
+import {
+  deleteTrackedRoute,
+  fetchTrackedRoutes,
+  postTrackedRoute,
+} from './api/trackedRoutes'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
 import type {
@@ -26,6 +35,7 @@ import type {
 } from './api/types'
 import { isKnownRoute } from './catalog'
 import { ClearConfirm, type ClearSlice } from './components/ClearConfirm'
+import { DeleteTrackingConfirm } from './components/DeleteTrackingConfirm'
 import { CollectionRowsTable } from './components/CollectionRowsTable'
 import { CollectionsTable } from './components/CollectionsTable'
 import { DateRangePicker } from './components/DateRangePicker'
@@ -76,10 +86,22 @@ type RegisterState =
 
 type CollectRunsState =
   | { status: 'idle' }
-  | { status: 'loading'; route: TrackedRoute }
-  | { status: 'ready'; route: TrackedRoute; runs: CollectRun[] }
-  | { status: 'empty'; route: TrackedRoute }
-  | { status: 'error'; route: TrackedRoute; message: string }
+  | { status: 'loading'; route: CollectRunWindow }
+  | { status: 'ready'; route: CollectRunWindow; runs: CollectRun[] }
+  | { status: 'empty'; route: CollectRunWindow }
+  | { status: 'error'; route: CollectRunWindow; message: string }
+
+type DeleteTrackingState =
+  | { status: 'idle' }
+  | { status: 'confirming'; route: TrackedRoute }
+  | { status: 'running'; route: TrackedRoute }
+  | { status: 'success'; route: TrackedRoute }
+  | { status: 'error'; message: string }
+
+type CollectRunHistoryState =
+  | { status: 'idle' }
+  | { status: 'ready'; windows: CollectRunWindow[] }
+  | { status: 'error'; message: string }
 
 type RecordsState =
   | { status: 'idle' }
@@ -144,6 +166,29 @@ function apiErrorMessage(caught: unknown): string {
   return 'Unknown error'
 }
 
+function windowKey(window: CollectRunWindow): string {
+  return `${window.origin}|${window.destination}|${window.from_date}|${window.to_date}`
+}
+
+function windowsFromRuns(runs: CollectRun[]): CollectRunWindow[] {
+  const seen = new Set<string>()
+  const windows: CollectRunWindow[] = []
+  for (const run of runs) {
+    const window = {
+      origin: run.origin,
+      destination: run.destination,
+      from_date: run.from_date,
+      to_date: run.to_date,
+    }
+    const key = windowKey(window)
+    if (!seen.has(key)) {
+      seen.add(key)
+      windows.push(window)
+    }
+  }
+  return windows
+}
+
 function emptyHistory(origin: string, destination: string): FareHistoryResponse {
   return {
     origin,
@@ -176,7 +221,14 @@ function App() {
   })
   const [registerState, setRegisterState] = useState<RegisterState>({ status: 'idle' })
   const [selectedTrackedRoute, setSelectedTrackedRoute] = useState<TrackedRoute | null>(null)
+  const [collectRunTarget, setCollectRunTarget] = useState<CollectRunWindow | null>(null)
   const [collectRunsState, setCollectRunsState] = useState<CollectRunsState>({ status: 'idle' })
+  const [collectRunHistoryState, setCollectRunHistoryState] = useState<CollectRunHistoryState>({
+    status: 'idle',
+  })
+  const [deleteTrackingState, setDeleteTrackingState] = useState<DeleteTrackingState>({
+    status: 'idle',
+  })
   const [openedRunId, setOpenedRunId] = useState<number | null>(null)
   const [trackedRoutesReload, setTrackedRoutesReload] = useState(0)
   const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
@@ -385,7 +437,8 @@ function App() {
   const controlBusy =
     collectState.status === 'running' ||
     importState.status === 'running' ||
-    registerState.status === 'running'
+    registerState.status === 'running' ||
+    deleteTrackingState.status === 'running'
   const canCollect = controlRouteKnown && controlWindowReady && !controlBusy
   const canImport = !controlBusy
   const canRegister = controlRouteKnown && controlWindowReady && !controlBusy
@@ -396,8 +449,14 @@ function App() {
     }
     let cancelled = false
     setTrackedRoutesState({ status: 'loading' })
-    fetchTrackedRoutes()
-      .then((routes) => {
+    Promise.all([
+      fetchTrackedRoutes(),
+      fetchAllCollectRuns().then(
+        (runs) => ({ ok: true as const, runs }),
+        (caught: unknown) => ({ ok: false as const, message: apiErrorMessage(caught) }),
+      ),
+    ])
+      .then(([routes, history]) => {
         if (cancelled) {
           return
         }
@@ -412,6 +471,15 @@ function App() {
           }
           return routes.find((route) => route.id === current.id) ?? null
         })
+        if (!history.ok) {
+          setCollectRunHistoryState({ status: 'error', message: history.message })
+          return
+        }
+        const trackedKeys = new Set(routes.map((route) => windowKey(route)))
+        const windows = windowsFromRuns(history.runs).filter(
+          (window) => !trackedKeys.has(windowKey(window)),
+        )
+        setCollectRunHistoryState({ status: 'ready', windows })
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
@@ -424,29 +492,37 @@ function App() {
   }, [tab, trackedRoutesReload])
 
   useEffect(() => {
-    if (!selectedTrackedRoute) {
+    if (!collectRunTarget) {
       setCollectRunsState({ status: 'idle' })
       setOpenedRunId(null)
       return
     }
     let cancelled = false
-    setCollectRunsState({ status: 'loading', route: selectedTrackedRoute })
-    fetchCollectRuns(selectedTrackedRoute.id)
+    const trackedMatch =
+      selectedTrackedRoute &&
+      windowKey(selectedTrackedRoute) === windowKey(collectRunTarget)
+        ? selectedTrackedRoute
+        : null
+    setCollectRunsState({ status: 'loading', route: collectRunTarget })
+    const request = trackedMatch
+      ? fetchCollectRuns(trackedMatch.id)
+      : fetchCollectRunsForWindow(collectRunTarget)
+    request
       .then((runs) => {
         if (cancelled) {
           return
         }
         if (runs.length === 0) {
-          setCollectRunsState({ status: 'empty', route: selectedTrackedRoute })
+          setCollectRunsState({ status: 'empty', route: collectRunTarget })
         } else {
-          setCollectRunsState({ status: 'ready', route: selectedTrackedRoute, runs })
+          setCollectRunsState({ status: 'ready', route: collectRunTarget, runs })
         }
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
           setCollectRunsState({
             status: 'error',
-            route: selectedTrackedRoute,
+            route: collectRunTarget,
             message: apiErrorMessage(caught),
           })
         }
@@ -454,7 +530,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [selectedTrackedRoute, collectState, importState])
+  }, [collectRunTarget, selectedTrackedRoute, collectState, importState, trackedRoutesReload])
 
   async function runCollect() {
     if (!canCollect) {
@@ -489,6 +565,7 @@ function App() {
       setRegisterState({ status: 'success', route })
       setTrackedRoutesReload((value) => value + 1)
       setSelectedTrackedRoute(route)
+      setCollectRunTarget(route)
     } catch (caught: unknown) {
       setRegisterState({ status: 'error', message: apiErrorMessage(caught) })
     }
@@ -497,6 +574,41 @@ function App() {
   function selectTrackedRoute(route: TrackedRoute) {
     setOpenedRunId(null)
     setSelectedTrackedRoute(route)
+    setCollectRunTarget(route)
+  }
+
+  function selectCollectRunWindow(window: CollectRunWindow) {
+    setOpenedRunId(null)
+    setSelectedTrackedRoute(null)
+    setCollectRunTarget(window)
+  }
+
+  function requestDeleteTracking(route: TrackedRoute) {
+    setDeleteTrackingState({ status: 'confirming', route })
+  }
+
+  function cancelDeleteTracking() {
+    setDeleteTrackingState({ status: 'idle' })
+  }
+
+  async function confirmDeleteTracking() {
+    if (deleteTrackingState.status !== 'confirming') {
+      return
+    }
+    const route = deleteTrackingState.route
+    setDeleteTrackingState({ status: 'running', route })
+    try {
+      await deleteTrackedRoute(route.id)
+      setDeleteTrackingState({ status: 'success', route })
+      setRegisterState((current) =>
+        current.status === 'success' && current.route.id === route.id ? { status: 'idle' } : current,
+      )
+      setSelectedTrackedRoute((current) => (current?.id === route.id ? null : current))
+      setCollectRunTarget(route)
+      setTrackedRoutesReload((value) => value + 1)
+    } catch (caught: unknown) {
+      setDeleteTrackingState({ status: 'error', message: apiErrorMessage(caught) })
+    }
   }
 
   async function runIncomingImport() {
@@ -759,7 +871,8 @@ function App() {
           <p className="hint" data-testid="tracked-routes-hint">
             Register the Control route and departure window for tracking. Core Collects each
             registered route at 10:00 and 16:00 America/Sao_Paulo while serve is running. The
-            stored window stays on those dates.
+            stored window stays on those dates. Delete tracking removes only that registration
+            and stops future scheduled Collect. Collected fares and Collect runs stay.
           </p>
           <div className="actions">
             <button
@@ -807,12 +920,37 @@ function App() {
           </StatusMessage>
         ) : null}
 
+        {deleteTrackingState.status === 'confirming' || deleteTrackingState.status === 'running' ? (
+          <DeleteTrackingConfirm
+            route={deleteTrackingState.route}
+            busy={deleteTrackingState.status === 'running'}
+            onCancel={cancelDeleteTracking}
+            onConfirm={() => {
+              void confirmDeleteTracking()
+            }}
+          />
+        ) : null}
+
+        {deleteTrackingState.status === 'success' ? (
+          <StatusMessage kind="info" title="Tracking deleted">
+            Removed tracking for {deleteTrackingState.route.origin} →{' '}
+            {deleteTrackingState.route.destination} ({deleteTrackingState.route.from_date} →{' '}
+            {deleteTrackingState.route.to_date}). Collected fares and Collect runs stay.
+          </StatusMessage>
+        ) : null}
+
+        {deleteTrackingState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not delete tracking">
+            {deleteTrackingState.message}
+          </StatusMessage>
+        ) : null}
+
         {trackedRoutesState.status === 'ready' ? (
           <section className="collections-panel" data-testid="tracked-routes-list">
             <h2>Tracked routes</h2>
             <ul className="tracked-route-list">
               {trackedRoutesState.routes.map((route) => (
-                <li key={route.id}>
+                <li key={route.id} className="tracked-route-row">
                   <button
                     type="button"
                     className={
@@ -824,6 +962,50 @@ function App() {
                     onClick={() => selectTrackedRoute(route)}
                   >
                     {route.origin} → {route.destination} ({route.from_date} → {route.to_date})
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    data-testid={`delete-tracking-${route.id}`}
+                    disabled={controlBusy || deleteTrackingState.status === 'confirming'}
+                    onClick={() => requestDeleteTracking(route)}
+                  >
+                    Delete tracking
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {collectRunHistoryState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not load Collect-run history">
+            {collectRunHistoryState.message}
+          </StatusMessage>
+        ) : null}
+
+        {collectRunHistoryState.status === 'ready' && collectRunHistoryState.windows.length > 0 ? (
+          <section className="collections-panel" data-testid="collect-run-history">
+            <h2>Collect-run history</h2>
+            <p className="hint">
+              These Collect runs stay after tracking is deleted. Select a window to read the saved
+              scraper logs.
+            </p>
+            <ul className="tracked-route-list">
+              {collectRunHistoryState.windows.map((window) => (
+                <li key={windowKey(window)}>
+                  <button
+                    type="button"
+                    className={
+                      collectRunTarget &&
+                      !selectedTrackedRoute &&
+                      windowKey(collectRunTarget) === windowKey(window)
+                        ? 'tracked-route selected'
+                        : 'tracked-route'
+                    }
+                    onClick={() => selectCollectRunWindow(window)}
+                  >
+                    {window.origin} → {window.destination} ({window.from_date} → {window.to_date})
                   </button>
                 </li>
               ))}

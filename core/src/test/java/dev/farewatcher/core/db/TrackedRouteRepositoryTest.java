@@ -129,6 +129,40 @@ class TrackedRouteRepositoryTest {
     }
 
     @Test
+    void deleteRemovesOnlyThatRegistration() throws Exception {
+        Path dbPath = tempDir.resolve("fare-watcher.db");
+        try (Connection connection = Database.open(dbPath)) {
+            TrackedRouteRepository repository = new TrackedRouteRepository(connection);
+            TrackedRoute first = repository.save("POA", "LIS", "2027-09-10", "2027-09-17");
+            TrackedRoute second = repository.save("GRU", "OPO", "2027-11-01", "2027-11-20");
+            CollectRunRepository runs = new CollectRunRepository(connection);
+            runs.save(
+                    "POA",
+                    "LIS",
+                    "2027-09-10",
+                    "2027-09-17",
+                    CollectRunRepository.TRIGGER_MANUAL,
+                    CollectRunRepository.STATUS_IMPORTED,
+                    "2026-12-22T13:00:00Z",
+                    "2026-12-22T13:00:05Z",
+                    "2026-12-15T14:30:00Z",
+                    null,
+                    "kept log");
+
+            assertTrue(repository.delete(first.id()));
+            assertTrue(repository.find(first.id()).isEmpty());
+            assertEquals(1, repository.count());
+            assertEquals(second.id(), repository.list().get(0).id());
+            assertEquals(1, runs.count());
+            assertEquals(
+                    "kept log",
+                    runs.listForRoute("POA", "LIS", "2027-09-10", "2027-09-17").get(0).scraperLog());
+            assertFalse(repository.delete(first.id()));
+            assertEquals(1, repository.count());
+        }
+    }
+
+    @Test
     void emptyStoreListsNoRoutes() throws Exception {
         Path dbPath = tempDir.resolve("fare-watcher.db");
         try (Connection connection = Database.open(dbPath)) {

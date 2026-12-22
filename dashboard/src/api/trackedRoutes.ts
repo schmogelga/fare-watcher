@@ -1,5 +1,10 @@
 import { apiBaseUrl, FareApiError } from './fareHistory'
-import type { TrackedRoute, TrackedRouteRequest, TrackedRoutesResponse } from './types'
+import type {
+  TrackedRoute,
+  TrackedRouteDeleteResponse,
+  TrackedRouteRequest,
+  TrackedRoutesResponse,
+} from './types'
 
 export function buildTrackedRoutesUrl(base = apiBaseUrl()): string {
   return `${base}/v1/tracked-routes`
@@ -65,4 +70,29 @@ export async function postTrackedRoute(
     throw new FareApiError(0, cause instanceof Error ? cause.message : 'Network error')
   }
   return readJson<TrackedRoute>(response)
+}
+
+export function buildDeleteTrackedRouteUrl(id: number, base = apiBaseUrl()): string {
+  const params = new URLSearchParams({ id: String(id) })
+  return `${buildTrackedRoutesUrl(base)}?${params.toString()}`
+}
+
+export async function deleteTrackedRoute(
+  id: number,
+  init?: RequestInit,
+): Promise<TrackedRouteDeleteResponse> {
+  let response: Response
+  try {
+    response = await fetch(buildDeleteTrackedRouteUrl(id), {
+      ...init,
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch (cause) {
+    throw new FareApiError(0, cause instanceof Error ? cause.message : 'Network error')
+  }
+  return readJson<TrackedRouteDeleteResponse>(response)
 }

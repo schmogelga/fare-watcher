@@ -122,6 +122,11 @@ export type TrackedRouteRequest = {
   to_date: string
 }
 
+export type TrackedRouteDeleteResponse = {
+  id: number
+  deleted_rows: number
+}
+
 export type CollectRun = {
   id: number
   origin: string
@@ -138,7 +143,7 @@ export type CollectRun = {
 }
 
 export type CollectRunsResponse = {
-  tracked_route_id: number
+  tracked_route_id: number | null
   runs: CollectRun[]
 }
 

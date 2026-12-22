@@ -115,10 +115,46 @@ class CollectRunsApiTest {
     }
 
     @Test
-    void missingTrackedRouteIdIs400() throws Exception {
+    void omittedQueryListsEveryCollectRunNewestFirst() throws Exception {
+        register("POA", "LIS", "2027-09-10", "2027-09-17");
+        register("GRU", "OPO", "2027-11-01", "2027-11-20");
+        assertEquals(200, postCollect("POA", "LIS", "2027-09-10", "2027-09-17").statusCode());
+        assertEquals(200, postCollect("GRU", "OPO", "2027-11-01", "2027-11-20").statusCode());
+
         HttpResponse<String> response = get("/v1/collect-runs");
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertTrue(body.get("tracked_route_id").isNull());
+        assertEquals(2, body.get("runs").size());
+        assertEquals("GRU", body.get("runs").get(0).get("origin").asText());
+        assertEquals("POA", body.get("runs").get(1).get("origin").asText());
+    }
+
+    @Test
+    void windowQueryListsRunsWithoutATrackedRouteId() throws Exception {
+        long id = register("POA", "LIS", "2027-09-10", "2027-09-17");
+        assertEquals(200, postCollect("POA", "LIS", "2027-09-10", "2027-09-17").statusCode());
+        HttpResponse<String> deleted = delete("/v1/tracked-routes?id=" + id);
+        assertEquals(200, deleted.statusCode());
+
+        JsonNode byId = getRuns(id);
+        assertEquals(0, byId.get("runs").size());
+
+        HttpResponse<String> byWindow =
+                get("/v1/collect-runs?origin=POA&destination=LIS&from_date=2027-09-10&to_date=2027-09-17");
+        assertEquals(200, byWindow.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(byWindow.body());
+        assertTrue(body.get("tracked_route_id").isNull());
+        assertEquals(1, body.get("runs").size());
+        assertEquals("imported", body.get("runs").get(0).get("status").asText());
+        assertTrue(body.get("runs").get(0).get("scraper_log").asText().contains("kept 1 day"));
+    }
+
+    @Test
+    void incompleteWindowQueryIs400() throws Exception {
+        HttpResponse<String> response = get("/v1/collect-runs?origin=POA&destination=LIS");
         assertEquals(400, response.statusCode());
-        assertTrue(response.body().contains("tracked_route_id"));
+        assertTrue(response.body().contains("from_date"));
     }
 
     @Test
@@ -193,6 +229,18 @@ class CollectRunsApiTest {
                                 + server.boundPort()
                                 + pathAndQuery);
         HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> delete(String pathAndQuery) throws Exception {
+        URI uri =
+                URI.create(
+                        "http://"
+                                + server.boundAddress().getHostString()
+                                + ":"
+                                + server.boundPort()
+                                + pathAndQuery);
+        HttpRequest request = HttpRequest.newBuilder(uri).DELETE().build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 

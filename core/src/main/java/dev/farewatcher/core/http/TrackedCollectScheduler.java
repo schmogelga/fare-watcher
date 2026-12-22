@@ -117,12 +117,19 @@ final class TrackedCollectScheduler implements AutoCloseable {
                 return;
             }
             try {
+                synchronized (ingestLock) {
+                    if (trackedRoutes.find(route.id()).isEmpty()) {
+                        continue;
+                    }
+                }
                 collectService.collect(
                         route.origin(),
                         route.destination(),
                         route.fromDate(),
                         route.toDate(),
                         CollectRunRepository.TRIGGER_SCHEDULED);
+            } catch (SQLException e) {
+                // Skip this route if the registration cannot be re-read. Later routes still run.
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;

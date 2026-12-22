@@ -32,8 +32,8 @@ import dev.farewatcher.core.ingest.FarePointRepository;
  *   <li>{@code DELETE /v1/fares} — delete one route's prices, or all fare prices
  *   <li>{@code POST /v1/collect} — start scraper CLI, then import the snapshot
  *   <li>{@code POST /v1/import} — import every JSON snapshot currently in incoming/
- *   <li>{@code GET|POST /v1/tracked-routes} — list or register tracked routes
- *   <li>{@code GET /v1/collect-runs} — Collect runs for one tracked route, with scraper logs
+ *   <li>{@code GET|POST|DELETE /v1/tracked-routes} — list, register, or delete one tracked route
+ *   <li>{@code GET /v1/collect-runs} — Collect runs with scraper logs, including after tracking is deleted
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
