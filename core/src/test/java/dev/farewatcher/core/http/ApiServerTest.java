@@ -170,6 +170,7 @@ class ApiServerTest {
         String yaml = Files.readString(openApiPath, StandardCharsets.UTF_8);
         assertTrue(yaml.contains("/health"));
         assertTrue(yaml.contains("/v1/fares/history"));
+        assertTrue(yaml.contains("/v1/airports"));
         assertTrue(yaml.contains("cheapest_departure"));
         assertTrue(yaml.contains("best_buy_moments"));
         assertTrue(yaml.contains("127.0.0.1"));
@@ -178,6 +179,48 @@ class ApiServerTest {
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("operationId: getFareHistory"));
         assertTrue(response.body().contains("operationId: getHealth"));
+        assertTrue(response.body().contains("operationId: getAirports"));
+    }
+
+    @Test
+    void airportsReturnsFullCatalog() throws Exception {
+        HttpResponse<String> response = get("/v1/airports");
+        assertEquals(200, response.statusCode());
+        JsonNode airports = ApiJson.MAPPER.readTree(response.body()).get("airports");
+        assertTrue(airports.isArray());
+        assertTrue(airports.size() >= 3);
+        assertEquals("Porto Alegre", cityOf(airports, "POA"));
+        assertEquals("Lisbon", cityOf(airports, "LIS"));
+        assertEquals("Porto", cityOf(airports, "OPO"));
+    }
+
+    @Test
+    void airportsFilterIsCaseInsensitiveOnIataOrCity() throws Exception {
+        JsonNode byCode = airports("lis");
+        assertEquals("Lisbon", cityOf(byCode, "LIS"));
+
+        JsonNode byCity = airports("Lisbon");
+        assertEquals("Lisbon", cityOf(byCity, "LIS"));
+
+        JsonNode byMixedCity = airports("LISBON");
+        assertEquals("Lisbon", cityOf(byMixedCity, "LIS"));
+    }
+
+    private JsonNode airports(String query) throws Exception {
+        HttpResponse<String> response = get("/v1/airports?q=" + enc(query));
+        assertEquals(200, response.statusCode());
+        JsonNode airports = ApiJson.MAPPER.readTree(response.body()).get("airports");
+        assertTrue(airports.isArray());
+        return airports;
+    }
+
+    private static String cityOf(JsonNode airports, String iata) {
+        for (JsonNode airport : airports) {
+            if (iata.equals(airport.get("iata").asText())) {
+                return airport.get("city").asText();
+            }
+        }
+        throw new AssertionError("missing airport " + iata + " in " + airports);
     }
 
     private HttpResponse<String> get(String pathAndQuery) throws Exception {

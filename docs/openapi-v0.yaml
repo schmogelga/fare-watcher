@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -85,6 +85,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/airports:
+    get:
+      operationId: getAirports
+      summary: Local airport catalog (IATA + city)
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Optional case-insensitive substring filter on IATA or city (`lis` / `Lisbon`).
+          schema:
+            type: string
+            example: lis
+      responses:
+        "200":
+          description: Airports ordered by IATA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AirportsResponse"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   schemas:
     Error:
@@ -138,6 +163,24 @@ components:
           type: number
         currency:
           type: string
+    Airport:
+      type: object
+      required: [iata, city]
+      properties:
+        iata:
+          type: string
+          example: LIS
+        city:
+          type: string
+          example: Lisbon
+    AirportsResponse:
+      type: object
+      required: [airports]
+      properties:
+        airports:
+          type: array
+          items:
+            $ref: "#/components/schemas/Airport"
     FareHistoryResponse:
       type: object
       required:

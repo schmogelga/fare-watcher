@@ -21,6 +21,7 @@ import dev.farewatcher.core.db.Database;
  * <ul>
  *   <li>{@code GET /health} — liveness
  *   <li>{@code GET /v1/fares/history} — series + cheapest departure + best-buy moments
+ *   <li>{@code GET /v1/airports} — IATA + city catalog, optional {@code q} filter
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
@@ -64,6 +65,7 @@ public final class ApiServer implements AutoCloseable {
             HttpResponses.json(exchange, 200, ApiJson.health());
         });
         httpServer.createContext("/v1/fares/history", new FareHistoryHandler(aggregator));
+        httpServer.createContext("/v1/airports", new AirportsHandler(connection));
         httpServer.createContext("/openapi.yaml", exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
                 HttpResponses.methodNotAllowed(exchange);
