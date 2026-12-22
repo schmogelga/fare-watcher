@@ -87,7 +87,9 @@ See `fixtures/sample-results.html`.
 
 ## Scheduler hook (M6.5)
 
-For a cron/systemd collect that does not go through `serve`, Core can still import **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it. Stop `serve` first if it already has `data/fare-watcher.db` open.
+Tracked-route Collect at 10:00 and 16:00 America/Sao_Paulo runs inside Core `serve`. Keep `serve` up for those slots. See [`../README.md`](../README.md#tracked-routes).
+
+For a cron/systemd collect that does not go through `serve`, Core can still import **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it. Stop `serve` first if it already has `data/fare-watcher.db` open. Do not use this CLI import path as the tracking runner while `serve` holds the same database.
 
 The checked-in example below is a **fixture dry-run**: it passes `--fixture`, so the job needs no browser and does not hit the live site. To schedule a live collect instead, drop `--fixture` from the CLI line, install Playwright Chromium on that machine, and keep origin, destination, and the date window. Either path is enough when the chosen path is the one the script actually runs.
 
