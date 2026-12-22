@@ -3,8 +3,8 @@ import type { SeriesPoint } from './types'
 /** Rank colors applied to Results departure dates after history loads. */
 export type DepartureDateRank = 'blue' | 'green' | 'red'
 
-export const LOWEST_AVERAGE_COUNT = 5
-export const HIGHEST_AVERAGE_COUNT = 5
+export const LOWEST_AVERAGE_COUNT = 3
+export const HIGHEST_AVERAGE_COUNT = 3
 export const LOWEST_PRICE_DATE_COUNT = 3
 
 export const DEPARTURE_RANK_COLORS: Record<DepartureDateRank, string> = {
@@ -14,7 +14,7 @@ export const DEPARTURE_RANK_COLORS: Record<DepartureDateRank, string> = {
 }
 
 /** Chart series color for departure dates that are not in a criteria group. */
-export const DEFAULT_CHART_LINE_COLOR = '#ffffff'
+export const DEFAULT_CHART_LINE_COLOR = '#d0d0d0'
 
 export type DepartureDateStats = {
   departure_date: string
@@ -85,8 +85,8 @@ function takeRanked(rows: RankedDate[], count: number, direction: 'asc' | 'desc'
  *
  * Independent sets, then one color per date:
  * 1. Blue — up to 3 dates that contain the single lowest price in the loaded series.
- * 2. Green — up to 5 dates with the lowest average prices.
- * 3. Red — up to 5 dates with the highest average prices.
+ * 2. Green — up to 3 dates with the lowest average prices.
+ * 3. Red — up to 3 dates with the highest average prices.
  *
  * Overlap priority: blue, then green, then red.
  * Ties in every ranking break on lexicographically earliest departure_date.
@@ -151,7 +151,7 @@ export function colorForRankedDeparture(
   return rank ? DEPARTURE_RANK_COLORS[rank] : fallback
 }
 
-/** Chart stroke for one departure: criteria rank color, otherwise white. */
+/** Chart stroke for one departure: criteria rank color, otherwise light gray. */
 export function chartLineColor(
   date: string,
   ranks: Record<string, DepartureDateRank | null>,

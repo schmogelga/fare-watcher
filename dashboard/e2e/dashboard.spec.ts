@@ -304,13 +304,13 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('departure-date-2027-09-06')).toHaveAttribute('data-rank', 'blue')
     await expect(page.getByTestId('departure-date-2027-09-02')).toHaveAttribute('data-rank', 'green')
     await expect(page.getByTestId('departure-date-2027-09-01')).toHaveAttribute('data-rank', 'green')
-    await expect(page.getByTestId('departure-date-2027-09-03')).toHaveAttribute('data-rank', 'green')
-    await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-03')).toHaveAttribute('data-rank', 'none')
+    await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'red')
     await expect(page.getByTestId('departure-date-2027-09-05')).toHaveAttribute('data-rank', 'red')
     await expect(page.getByTestId('departure-date-2027-09-04')).toHaveAttribute('data-rank', 'red')
   })
 
-  test('Results chart paints criteria lines and leaves other dates white', async ({ page }) => {
+  test('Results chart paints criteria lines and leaves other dates light gray', async ({ page }) => {
     await mockDepartures(page, mixedColorDepartures)
     await mockHistory(page, mixedColorHistory)
     await page.goto('/')
@@ -335,7 +335,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
       expect.arrayContaining([
         { name: '2027-09-01', stroke: '#1d4ed8' },
         { name: '2027-09-04', stroke: '#15803d' },
-        { name: '2027-09-06', stroke: '#ffffff' },
+        { name: '2027-09-06', stroke: '#d0d0d0' },
         { name: '2027-09-07', stroke: '#be123c' },
       ]),
     )
