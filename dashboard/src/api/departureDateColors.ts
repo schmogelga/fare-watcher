@@ -13,6 +13,9 @@ export const DEPARTURE_RANK_COLORS: Record<DepartureDateRank, string> = {
   red: '#be123c',
 }
 
+/** Chart series color for departure dates that are not in a criteria group. */
+export const DEFAULT_CHART_LINE_COLOR = '#ffffff'
+
 export type DepartureDateStats = {
   departure_date: string
   average: number
@@ -146,4 +149,12 @@ export function colorForRankedDeparture(
 ): string {
   const rank = ranks[date]
   return rank ? DEPARTURE_RANK_COLORS[rank] : fallback
+}
+
+/** Chart stroke for one departure: criteria rank color, otherwise white. */
+export function chartLineColor(
+  date: string,
+  ranks: Record<string, DepartureDateRank | null>,
+): string {
+  return colorForRankedDeparture(date, ranks, DEFAULT_CHART_LINE_COLOR)
 }

@@ -32,17 +32,3 @@ export function seriesToChartRows(
     a.calendar_day.localeCompare(b.calendar_day),
   )
 }
-
-export const LINE_COLORS = [
-  '#0f766e',
-  '#b45309',
-  '#1d4ed8',
-  '#be123c',
-  '#7c3aed',
-  '#047857',
-  '#c2410c',
-] as const
-
-export function colorForDeparture(index: number): string {
-  return LINE_COLORS[index % LINE_COLORS.length]!
-}

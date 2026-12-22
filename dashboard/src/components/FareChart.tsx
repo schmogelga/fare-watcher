@@ -8,10 +8,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { colorForDeparture, seriesToChartRows } from '../api/chartData'
+import { seriesToChartRows } from '../api/chartData'
 import {
   assignDepartureDateColors,
-  colorForRankedDeparture,
+  chartLineColor,
 } from '../api/departureDateColors'
 import type { SeriesPoint } from '../api/types'
 
@@ -44,13 +44,13 @@ export function FareChart({ series, departureDates }: FareChartProps) {
             />
             <Tooltip />
             <Legend />
-            {departureDates.map((date, index) => (
+            {departureDates.map((date) => (
               <Line
                 key={date}
                 type="monotone"
                 dataKey={date}
                 name={date}
-                stroke={colorForRankedDeparture(date, ranks, colorForDeparture(index))}
+                stroke={chartLineColor(date, ranks)}
                 strokeWidth={2}
                 dot={{ r: 3 }}
                 connectNulls

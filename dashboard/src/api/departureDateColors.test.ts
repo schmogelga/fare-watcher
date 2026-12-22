@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   assignDepartureDateColors,
+  chartLineColor,
+  DEFAULT_CHART_LINE_COLOR,
+  DEPARTURE_RANK_COLORS,
   departureDateStats,
 } from './departureDateColors'
 import type { SeriesPoint } from './types'
@@ -153,5 +156,58 @@ describe('assignDepartureDateColors', () => {
       '2027-09-10': 'blue',
       '2027-09-17': null,
     })
+  })
+})
+
+describe('chartLineColor', () => {
+  it('paints criteria dates with rank colors and every other date white', () => {
+    const dates = [
+      '2027-09-01',
+      '2027-09-02',
+      '2027-09-03',
+      '2027-09-04',
+      '2027-09-05',
+      '2027-09-06',
+      '2027-09-07',
+      '2027-09-08',
+      '2027-09-09',
+      '2027-09-10',
+      '2027-09-11',
+    ]
+    const series = [
+      point('2027-09-01', '2026-12-01', 80),
+      point('2027-09-02', '2026-12-01', 80),
+      point('2027-09-03', '2026-12-01', 90),
+      point('2027-09-04', '2026-12-01', 90),
+      point('2027-09-05', '2026-12-01', 90),
+      point('2027-09-06', '2026-12-01', 90),
+      point('2027-09-07', '2026-12-01', 150),
+      point('2027-09-08', '2026-12-01', 150),
+      point('2027-09-09', '2026-12-01', 150),
+      point('2027-09-10', '2026-12-01', 200),
+      point('2027-09-11', '2026-12-01', 200),
+      point('2027-09-01', '2026-12-02', 40),
+      point('2027-09-02', '2026-12-02', 40),
+      point('2027-09-03', '2026-12-02', 40),
+      point('2027-09-04', '2026-12-02', 40),
+    ]
+
+    const ranks = assignDepartureDateColors(series, dates)
+    expect(chartLineColor('2027-09-01', ranks)).toBe(DEPARTURE_RANK_COLORS.blue)
+    expect(chartLineColor('2027-09-02', ranks)).toBe(DEPARTURE_RANK_COLORS.blue)
+    expect(chartLineColor('2027-09-03', ranks)).toBe(DEPARTURE_RANK_COLORS.blue)
+    expect(chartLineColor('2027-09-04', ranks)).toBe(DEPARTURE_RANK_COLORS.green)
+    expect(chartLineColor('2027-09-05', ranks)).toBe(DEPARTURE_RANK_COLORS.green)
+    expect(chartLineColor('2027-09-06', ranks)).toBe(DEFAULT_CHART_LINE_COLOR)
+    expect(chartLineColor('2027-09-07', ranks)).toBe(DEPARTURE_RANK_COLORS.red)
+    expect(chartLineColor('2027-09-11', ranks)).toBe(DEPARTURE_RANK_COLORS.red)
+    expect(DEFAULT_CHART_LINE_COLOR).toBe('#ffffff')
+  })
+
+  it('uses white when a selected date has no series points', () => {
+    const series = [point('2027-09-10', '2026-12-01', 700)]
+    const ranks = assignDepartureDateColors(series, ['2027-09-10', '2027-09-17'])
+    expect(chartLineColor('2027-09-10', ranks)).toBe(DEPARTURE_RANK_COLORS.blue)
+    expect(chartLineColor('2027-09-17', ranks)).toBe('#ffffff')
   })
 })

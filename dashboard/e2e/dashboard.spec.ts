@@ -3,6 +3,8 @@ import {
   emptyCollections,
   emptyHistory,
   emptyIncomingImport,
+  mixedColorDepartures,
+  mixedColorHistory,
   rankedDepartures,
   rankedHistory,
   sampleAirports,
@@ -268,6 +270,37 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'green')
     await expect(page.getByTestId('departure-date-2027-09-05')).toHaveAttribute('data-rank', 'red')
     await expect(page.getByTestId('departure-date-2027-09-04')).toHaveAttribute('data-rank', 'red')
+  })
+
+  test('Results chart paints criteria lines and leaves other dates white', async ({ page }) => {
+    await mockDepartures(page, mixedColorDepartures)
+    await mockHistory(page, mixedColorHistory)
+    await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-09-11')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    await expect(page.getByTestId('departure-date-2027-09-01')).toHaveAttribute('data-rank', 'blue')
+    await expect(page.getByTestId('departure-date-2027-09-04')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-06')).toHaveAttribute('data-rank', 'none')
+    await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'red')
+
+    const strokes = await page.locator('[data-testid="fare-chart"] .recharts-line-curve').evaluateAll(
+      (nodes) =>
+        nodes.map((node) => ({
+          name: node.closest('.recharts-line')?.getAttribute('name') ?? node.getAttribute('name'),
+          stroke: node.getAttribute('stroke'),
+        })),
+    )
+    expect(strokes).toEqual(
+      expect.arrayContaining([
+        { name: '2027-09-01', stroke: '#1d4ed8' },
+        { name: '2027-09-04', stroke: '#15803d' },
+        { name: '2027-09-06', stroke: '#ffffff' },
+        { name: '2027-09-07', stroke: '#be123c' },
+      ]),
+    )
   })
 
   test('M5.4 empty state when no stored dates fall in the window', async ({ page }) => {
