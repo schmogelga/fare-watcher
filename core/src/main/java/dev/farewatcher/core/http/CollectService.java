@@ -31,7 +31,10 @@ import dev.farewatcher.core.snapshot.SnapshotValidationException;
 /**
  * Starts the scraper CLI as a separate process, then imports the snapshot on the serve
  * SQLite connection. Core waits up to {@value #SCRAPE_TIMEOUT_SECONDS} seconds so a live
- * calendar collect can finish.
+ * calendar collect can finish. A scraper failure is retried by Core, up to
+ * {@value #MAX_ATTEMPTS} attempts, waiting {@value #WAIT_BEFORE_SECOND_ATTEMPT_SECONDS}
+ * seconds before the second attempt and {@value #WAIT_BEFORE_THIRD_ATTEMPT_SECONDS}
+ * seconds before the third. The scraper still does one search per process.
  */
 final class CollectService {
 
@@ -39,7 +42,15 @@ final class CollectService {
             Pattern.compile("^Wrote snapshot \\(\\d+ fares\\): (.+)$");
     static final long SCRAPE_TIMEOUT_SECONDS = 180;
     static final int LAST_SCRAPE_LOG_LINES = 12;
+    static final int MAX_ATTEMPTS = 3;
+    static final long WAIT_BEFORE_SECOND_ATTEMPT_SECONDS = 20;
+    static final long WAIT_BEFORE_THIRD_ATTEMPT_SECONDS = 60;
+    static final int[] PRICE_WAIT_SECONDS_BY_ATTEMPT = {20, 40, 60};
     private static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(SCRAPE_TIMEOUT_SECONDS);
+    private static final Duration WAIT_BEFORE_SECOND_ATTEMPT =
+            Duration.ofSeconds(WAIT_BEFORE_SECOND_ATTEMPT_SECONDS);
+    private static final Duration WAIT_BEFORE_THIRD_ATTEMPT =
+            Duration.ofSeconds(WAIT_BEFORE_THIRD_ATTEMPT_SECONDS);
     private static final Pattern UNSAFE_LOG =
             Pattern.compile("(?i)<\\s*html|cookie\\s*[:=]|password\\s*[:=]|authorization\\s*[:=]");
     private static final Pattern IATA = Pattern.compile("^[A-Z]{3}$");
@@ -48,15 +59,26 @@ final class CollectService {
     private final Connection connection;
     private final CollectSettings settings;
     private final Object lock;
+    private final CollectRetryWaiter retryWaiter;
+    private final List<String> accumulatedLog = new ArrayList<>();
 
     CollectService(Connection connection, CollectSettings settings) {
-        this(connection, settings, new Object());
+        this(connection, settings, new Object(), ThreadCollectRetryWaiter.INSTANCE);
     }
 
     CollectService(Connection connection, CollectSettings settings, Object lock) {
+        this(connection, settings, lock, ThreadCollectRetryWaiter.INSTANCE);
+    }
+
+    CollectService(
+            Connection connection,
+            CollectSettings settings,
+            Object lock,
+            CollectRetryWaiter retryWaiter) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.lock = Objects.requireNonNull(lock, "lock");
+        this.retryWaiter = Objects.requireNonNull(retryWaiter, "retryWaiter");
     }
 
     CollectOutcome collect(String origin, String destination, String fromDate, String toDate)
@@ -69,35 +91,95 @@ final class CollectService {
             throws IOException, SQLException, InterruptedException, CollectException {
         synchronized (lock) {
             String startedAt = Instant.now().toString();
+            accumulatedLog.clear();
             clearScrapeLog();
+            boolean persisted = false;
             try {
                 ensureRuntime();
                 Files.createDirectories(settings.incomingDir());
                 Files.createDirectories(settings.processedDir());
                 Files.createDirectories(settings.quarantineDir());
 
-                Path snapshot = runScraper(origin, destination, fromDate, toDate);
-                SnapshotImporter importer =
-                        new SnapshotImporter(
-                                connection, settings.processedDir(), settings.quarantineDir());
-                ImportResult result = importer.importFile(snapshot);
-                String status =
-                        result.success()
-                                ? CollectRunRepository.STATUS_IMPORTED
-                                : CollectRunRepository.STATUS_QUARANTINED;
-                String error = result.success() ? null : result.errorSummary().orElse("snapshot validation failed");
-                persistRun(
-                        origin,
-                        destination,
-                        fromDate,
-                        toDate,
-                        trigger,
-                        status,
-                        startedAt,
-                        collectedAtFrom(result.destinationFile()),
-                        error);
-                return CollectOutcome.from(origin, destination, fromDate, toDate, result);
-            } catch (CollectException e) {
+                CollectException lastScrapeFailure = null;
+                IOException lastIoFailure = null;
+                for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+                    int priceWaitSeconds = PRICE_WAIT_SECONDS_BY_ATTEMPT[attempt - 1];
+                    appendCoreLog("Collect attempt " + attempt + " of " + MAX_ATTEMPTS);
+                    appendCoreLog("Scraper calendar-price wait: " + priceWaitSeconds + " seconds");
+                    try {
+                        Path snapshot =
+                                runScraper(origin, destination, fromDate, toDate, attempt);
+                        appendCurrentScrapeLog();
+                        appendCoreLog("Collect attempt " + attempt + " succeeded");
+                        writeAccumulatedLog();
+                        SnapshotImporter importer =
+                                new SnapshotImporter(
+                                        connection,
+                                        settings.processedDir(),
+                                        settings.quarantineDir());
+                        ImportResult result = importer.importFile(snapshot);
+                        String status =
+                                result.success()
+                                        ? CollectRunRepository.STATUS_IMPORTED
+                                        : CollectRunRepository.STATUS_QUARANTINED;
+                        String error =
+                                result.success()
+                                        ? null
+                                        : result.errorSummary().orElse("snapshot validation failed");
+                        persistRun(
+                                origin,
+                                destination,
+                                fromDate,
+                                toDate,
+                                trigger,
+                                status,
+                                startedAt,
+                                collectedAtFrom(result.destinationFile()),
+                                error);
+                        persisted = true;
+                        return CollectOutcome.from(origin, destination, fromDate, toDate, result);
+                    } catch (CollectException e) {
+                        appendCurrentScrapeLog();
+                        appendCoreLog(
+                                "Collect attempt " + attempt + " failed: " + failureSummary(e));
+                        lastScrapeFailure = e;
+                        lastIoFailure = null;
+                    } catch (IOException e) {
+                        appendCurrentScrapeLog();
+                        appendCoreLog(
+                                "Collect attempt "
+                                        + attempt
+                                        + " failed: "
+                                        + (e.getMessage() == null ? "scraper I/O failed" : e.getMessage()));
+                        lastIoFailure = e;
+                        lastScrapeFailure = null;
+                    }
+                    if (attempt < MAX_ATTEMPTS) {
+                        Duration wait = waitBeforeAttempt(attempt + 1);
+                        appendCoreLog(
+                                "Waiting "
+                                        + wait.toSeconds()
+                                        + " seconds before attempt "
+                                        + (attempt + 1));
+                        writeAccumulatedLog();
+                        retryWaiter.await(wait);
+                    }
+                }
+                writeAccumulatedLog();
+                if (lastScrapeFailure != null) {
+                    persistRun(
+                            origin,
+                            destination,
+                            fromDate,
+                            toDate,
+                            trigger,
+                            CollectRunRepository.STATUS_FAILED,
+                            startedAt,
+                            null,
+                            lastScrapeFailure.getMessage());
+                    persisted = true;
+                    throw lastScrapeFailure;
+                }
                 persistRun(
                         origin,
                         destination,
@@ -107,34 +189,70 @@ final class CollectService {
                         CollectRunRepository.STATUS_FAILED,
                         startedAt,
                         null,
-                        e.getMessage());
+                        lastIoFailure == null ? "collect failed" : lastIoFailure.getMessage());
+                persisted = true;
+                throw lastIoFailure;
+            } catch (CollectException e) {
+                if (!persisted) {
+                    persistRun(
+                            origin,
+                            destination,
+                            fromDate,
+                            toDate,
+                            trigger,
+                            CollectRunRepository.STATUS_FAILED,
+                            startedAt,
+                            null,
+                            e.getMessage());
+                }
                 throw e;
             } catch (InterruptedException e) {
-                persistRun(
-                        origin,
-                        destination,
-                        fromDate,
-                        toDate,
-                        trigger,
-                        CollectRunRepository.STATUS_FAILED,
-                        startedAt,
-                        null,
-                        "collect interrupted");
+                if (!persisted) {
+                    persistRun(
+                            origin,
+                            destination,
+                            fromDate,
+                            toDate,
+                            trigger,
+                            CollectRunRepository.STATUS_FAILED,
+                            startedAt,
+                            null,
+                            "collect interrupted");
+                }
                 throw e;
             } catch (IOException | SQLException | RuntimeException e) {
-                persistRun(
-                        origin,
-                        destination,
-                        fromDate,
-                        toDate,
-                        trigger,
-                        CollectRunRepository.STATUS_FAILED,
-                        startedAt,
-                        null,
-                        e.getMessage());
+                if (!persisted) {
+                    persistRun(
+                            origin,
+                            destination,
+                            fromDate,
+                            toDate,
+                            trigger,
+                            CollectRunRepository.STATUS_FAILED,
+                            startedAt,
+                            null,
+                            e.getMessage());
+                }
                 throw e;
             }
         }
+    }
+
+    static Duration waitBeforeAttempt(int nextAttempt) {
+        if (nextAttempt == 2) {
+            return WAIT_BEFORE_SECOND_ATTEMPT;
+        }
+        if (nextAttempt == 3) {
+            return WAIT_BEFORE_THIRD_ATTEMPT;
+        }
+        throw new IllegalArgumentException("no wait before attempt " + nextAttempt);
+    }
+
+    static int priceWaitSeconds(int attempt) {
+        if (attempt < 1 || attempt > MAX_ATTEMPTS) {
+            throw new IllegalArgumentException("attempt must be 1, 2, or 3");
+        }
+        return PRICE_WAIT_SECONDS_BY_ATTEMPT[attempt - 1];
     }
 
     static String normalizeIata(String value) {
@@ -168,7 +286,8 @@ final class CollectService {
         }
     }
 
-    private Path runScraper(String origin, String destination, String fromDate, String toDate)
+    private Path runScraper(
+            String origin, String destination, String fromDate, String toDate, int attempt)
             throws IOException, InterruptedException, CollectException {
         List<String> command = new ArrayList<>();
         command.add(settings.nodeExecutable().toString());
@@ -185,6 +304,8 @@ final class CollectService {
         command.add(settings.incomingDir().toAbsolutePath().toString());
         command.add("--log-file");
         command.add(settings.logFile().toAbsolutePath().toString());
+        command.add("--attempt");
+        command.add(Integer.toString(attempt));
 
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(false);
@@ -262,8 +383,11 @@ final class CollectService {
         return String.join("\n", kept.subList(from, kept.size()));
     }
 
-    /** Full safe scraper log for this Collect run. Empty when the CLI wrote none. */
+    /** Full saved log for this Collect run, including Core attempt lines. */
     String savedScrapeLog() {
+        if (!accumulatedLog.isEmpty()) {
+            return String.join("\n", accumulatedLog);
+        }
         return String.join("\n", safeScrapeLogLines());
     }
 
@@ -286,6 +410,37 @@ final class CollectService {
         } catch (IOException e) {
             return List.of();
         }
+    }
+
+    private void appendCurrentScrapeLog() {
+        accumulatedLog.addAll(safeScrapeLogLines());
+    }
+
+    private void appendCoreLog(String line) {
+        accumulatedLog.add(line);
+    }
+
+    private void writeAccumulatedLog() {
+        Path logFile = settings.logFile();
+        try {
+            Path parent = logFile.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            String body = accumulatedLog.isEmpty() ? "" : String.join("\n", accumulatedLog) + "\n";
+            Files.writeString(logFile, body, StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+            // The saved Collect-run log still keeps the accumulated lines in memory.
+        }
+    }
+
+    private static String failureSummary(CollectException e) {
+        String message = e.getMessage();
+        if (message == null) {
+            return "scraper failed";
+        }
+        int logMarker = message.indexOf("\nLast scraper log:");
+        return logMarker >= 0 ? message.substring(0, logMarker) : message;
     }
 
     private void clearScrapeLog() {

@@ -5,10 +5,10 @@ import {
   parsePageCurrency,
 } from "./calendarParse.js";
 import { createScrapeLog } from "./scrapeLog.js";
+import { DEFAULT_PRICE_WAIT_MS, priceWaitSeconds } from "./priceWait.js";
 
 const SITE = "https://www.google.com/travel/flights?hl=en";
 const LIVE_TIMEOUT_MS = 20_000;
-const PRICE_WAIT_MS = 20_000;
 
 /**
  * Live collect: read per-day prices from the Google Flights date calendar.
@@ -23,6 +23,9 @@ export async function collectLiveCalendar(config) {
     log.step(step);
     lastStep = step;
   };
+  const attempt = config.attempt ?? 1;
+  const priceWaitMs = config.priceWaitMs ?? DEFAULT_PRICE_WAIT_MS;
+  mark(`attempt ${attempt} calendar-price wait ${priceWaitSeconds(priceWaitMs)} seconds`);
 
   if (!config.origin || !config.destination) {
     const err = new Error("Live collect requires origin and destination");
@@ -60,7 +63,7 @@ export async function collectLiveCalendar(config) {
     mark("moved to the start date");
 
     try {
-      await waitForCalendarPrices(page, calendar);
+      await waitForCalendarPrices(page, calendar, priceWaitMs);
       mark("prices appeared");
     } catch (err) {
       mark("prices did not appear");
@@ -68,7 +71,7 @@ export async function collectLiveCalendar(config) {
     }
 
     const days = await readCalendarDays(calendar);
-    await coverWindow(page, calendar, days, config);
+    await coverWindow(page, calendar, days, config, priceWaitMs);
 
     const pageText = await page.locator("body").innerText();
     const priceTexts = [...days.values()].map((day) => day.label);
@@ -222,8 +225,8 @@ async function selectDay(calendar, isoDate) {
   await day.first().click();
 }
 
-async function waitForCalendarPrices(page, calendar) {
-  const deadline = Date.now() + PRICE_WAIT_MS;
+async function waitForCalendarPrices(page, calendar, priceWaitMs) {
+  const deadline = Date.now() + priceWaitMs;
   while (Date.now() < deadline) {
     const text = await calendar.evaluate(
       (dialog) => dialog.innerText || dialog.textContent || "",
@@ -237,7 +240,7 @@ async function waitForCalendarPrices(page, calendar) {
   throw new Error("Date calendar prices did not load");
 }
 
-async function coverWindow(page, calendar, days, config) {
+async function coverWindow(page, calendar, days, config, priceWaitMs) {
   for (let i = 0; i < 18; i++) {
     if (windowCovered(days, config.toDate)) {
       return;
@@ -250,7 +253,7 @@ async function coverWindow(page, calendar, days, config) {
     if (nextDay) {
       await selectDay(calendar, nextDay);
     }
-    await waitForCalendarPrices(page, calendar);
+    await waitForCalendarPrices(page, calendar, priceWaitMs);
     const nextDays = await readCalendarDays(calendar);
     for (const [date, day] of nextDays) {
       const existing = days.get(date);

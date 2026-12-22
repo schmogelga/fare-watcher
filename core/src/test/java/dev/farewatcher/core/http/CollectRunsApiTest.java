@@ -102,7 +102,7 @@ class CollectRunsApiTest {
     }
 
     @Test
-    void emptyLogIsDocumentedAsEmptyString() throws Exception {
+    void collectRunLogIncludesAttemptWhenTheStubWritesNone() throws Exception {
         server.close();
         startServer(stub("stub-scraper.sh"));
         long id = register("POA", "LIS", "2027-09-10", "2027-09-17");
@@ -111,7 +111,8 @@ class CollectRunsApiTest {
         JsonNode run = getRuns(id).get("runs").get(0);
         assertEquals("imported", run.get("status").asText());
         assertTrue(run.get("scraper_log").isTextual());
-        assertEquals("", run.get("scraper_log").asText());
+        assertTrue(run.get("scraper_log").asText().contains("Collect attempt 1 of 3"));
+        assertTrue(run.get("scraper_log").asText().contains("Scraper calendar-price wait: 20 seconds"));
     }
 
     @Test

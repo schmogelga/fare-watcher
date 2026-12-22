@@ -34,6 +34,8 @@ if [[ -n "$log_file" ]]; then
   echo "${prefix} opened the page" > "$log_file"
 fi
 
+echo "${origin} ${destination} ${from_date} ${to_date}" >> "$out_dir/.collect-order"
+
 if [[ "$origin" == "POA" ]]; then
   echo "Scrape failed: Date calendar prices did not load" >&2
   exit 1

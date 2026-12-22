@@ -236,6 +236,18 @@ class TrackedCollectScheduleTest {
         assertTrue(getRuns(failing).get("runs").get(0).get("scraper_log").asText().contains("opened the page"));
         assertEquals("imported", getRuns(second).get("runs").get(0).get("status").asText());
         assertEquals("scheduled", getRuns(second).get("runs").get(0).get("trigger").asText());
+        assertEquals(
+                List.of(
+                        "POA LIS 2027-09-10 2027-09-17",
+                        "POA LIS 2027-09-10 2027-09-17",
+                        "POA LIS 2027-09-10 2027-09-17",
+                        "GRU OPO 2027-11-01 2027-11-20"),
+                Files.readAllLines(incomingDir.resolve(".collect-order")));
+        String failingLog = getRuns(failing).get("runs").get(0).get("scraper_log").asText();
+        assertTrue(failingLog.contains("Collect attempt 1 of 3"));
+        assertTrue(failingLog.contains("Waiting 20 seconds before attempt 2"));
+        assertTrue(failingLog.contains("Collect attempt 3 of 3"));
+        assertTrue(failingLog.contains("Scraper calendar-price wait: 60 seconds"));
     }
 
     private void start(Instant now, Path scraper) throws Exception {
