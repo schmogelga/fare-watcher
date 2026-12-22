@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -121,6 +121,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/collect:
+    post:
+      operationId: postCollect
+      summary: Start the fixture scraper, then import the snapshot on the serve database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectRequest"
+      responses:
+        "200":
+          description: Scraper wrote a valid snapshot and Core imported it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectImportedResponse"
+        "400":
+          description: Missing or invalid origin, destination, or date window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Snapshot failed validation and was quarantined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectQuarantinedResponse"
+        "502":
+          description: Scraper process failed or did not write a snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Node executable or scraper path is missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Import or database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/airports:
     get:
       operationId: getAirports
@@ -230,6 +277,76 @@ components:
           items:
             type: string
             format: date
+    CollectRequest:
+      type: object
+      required: [origin, destination, from_date, to_date]
+      properties:
+        origin:
+          type: string
+          example: POA
+        destination:
+          type: string
+          example: LIS
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+    CollectImportedResponse:
+      type: object
+      required:
+        - status
+        - origin
+        - destination
+        - from_date
+        - to_date
+        - inserted_rows
+        - snapshot
+      properties:
+        status:
+          type: string
+          example: imported
+        origin:
+          type: string
+        destination:
+          type: string
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        inserted_rows:
+          type: integer
+        snapshot:
+          type: string
+          description: Path of the imported file under processed/
+    CollectQuarantinedResponse:
+      type: object
+      required: [error, status, snapshot, errors]
+      properties:
+        error:
+          type: string
+        status:
+          type: string
+          example: quarantined
+        origin:
+          type: string
+        destination:
+          type: string
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        snapshot:
+          type: string
+        errors:
+          type: array
+          items:
+            type: string
     FareHistoryResponse:
       type: object
       required:

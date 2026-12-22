@@ -172,6 +172,7 @@ class ApiServerTest {
         assertTrue(yaml.contains("/v1/fares/history"));
         assertTrue(yaml.contains("/v1/fares/departures"));
         assertTrue(yaml.contains("/v1/airports"));
+        assertTrue(yaml.contains("/v1/collect"));
         assertTrue(yaml.contains("cheapest_departure"));
         assertTrue(yaml.contains("best_buy_moments"));
         assertTrue(yaml.contains("127.0.0.1"));
@@ -182,6 +183,7 @@ class ApiServerTest {
         assertTrue(response.body().contains("operationId: getHealth"));
         assertTrue(response.body().contains("operationId: getAirports"));
         assertTrue(response.body().contains("operationId: getFareDepartures"));
+        assertTrue(response.body().contains("operationId: postCollect"));
     }
 
     @Test

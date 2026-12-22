@@ -3,6 +3,7 @@ package dev.farewatcher.core;
 import dev.farewatcher.core.db.Database;
 import dev.farewatcher.core.http.ApiConfig;
 import dev.farewatcher.core.http.ApiServer;
+import dev.farewatcher.core.http.CollectSettings;
 import dev.farewatcher.core.ingest.ImportResult;
 import dev.farewatcher.core.ingest.SnapshotImporter;
 
@@ -117,6 +118,12 @@ public final class App {
         int port = ApiConfig.DEFAULT_PORT;
         Path dbPath = Path.of("data/fare-watcher.db");
         Path openApiPath = defaultOpenApiPath();
+        CollectSettings defaults = CollectSettings.defaults();
+        Path nodeExecutable = defaults.nodeExecutable();
+        Path scraperScript = defaults.scraperScript();
+        Path incomingDir = defaults.incomingDir();
+        Path processedDir = defaults.processedDir();
+        Path quarantineDir = defaults.quarantineDir();
 
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
@@ -125,6 +132,11 @@ public final class App {
                 case "--port" -> port = Integer.parseInt(requireValue(args, ++i, "--port"));
                 case "--db" -> dbPath = Path.of(requireValue(args, ++i, "--db"));
                 case "--openapi" -> openApiPath = Path.of(requireValue(args, ++i, "--openapi"));
+                case "--node" -> nodeExecutable = Path.of(requireValue(args, ++i, "--node"));
+                case "--scraper" -> scraperScript = Path.of(requireValue(args, ++i, "--scraper"));
+                case "--incoming" -> incomingDir = Path.of(requireValue(args, ++i, "--incoming"));
+                case "--processed" -> processedDir = Path.of(requireValue(args, ++i, "--processed"));
+                case "--quarantine" -> quarantineDir = Path.of(requireValue(args, ++i, "--quarantine"));
                 case "--help", "-h" -> {
                     printUsage();
                     return 0;
@@ -137,7 +149,10 @@ public final class App {
             }
         }
 
-        ApiConfig config = new ApiConfig(host, port, dbPath);
+        CollectSettings collectSettings =
+                new CollectSettings(
+                        nodeExecutable, scraperScript, incomingDir, processedDir, quarantineDir);
+        ApiConfig config = new ApiConfig(host, port, dbPath, collectSettings);
         try (ApiServer server = ApiServer.start(config, openApiPath)) {
             System.out.printf(
                     "fare-watcher-core API listening on http://%s:%d (db=%s)%n",
@@ -180,11 +195,15 @@ public final class App {
                   fare-watcher-core
                   fare-watcher-core import <snapshot.json> [--db path] [--processed dir] [--quarantine dir]
                   fare-watcher-core serve [--host 127.0.0.1] [--port 8080] [--db path] [--openapi path]
+                    [--node path] [--scraper path] [--incoming dir] [--processed dir] [--quarantine dir]
 
                 Defaults (from repo root):
                   --db data/fare-watcher.db
                   --processed data/snapshots/processed
                   --quarantine data/snapshots/quarantine
+                  --incoming data/snapshots/incoming
+                  --node node
+                  --scraper scraper/bin/cli.js
                   --host 127.0.0.1
                   --port 8080
                   --openapi docs/openapi-v0.yaml (or ../docs/openapi-v0.yaml from core/)
