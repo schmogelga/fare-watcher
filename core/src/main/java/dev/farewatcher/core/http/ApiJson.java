@@ -12,6 +12,7 @@ import dev.farewatcher.core.aggregate.BestBuyMoment;
 import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
+import dev.farewatcher.core.db.CollectRun;
 import dev.farewatcher.core.db.TrackedRoute;
 import dev.farewatcher.core.ingest.FareCollectionRow;
 import dev.farewatcher.core.ingest.FareCollectionSummary;
@@ -84,6 +85,30 @@ final class ApiJson {
     static Map<String, Object> trackedRoutesResponse(List<TrackedRoute> routes) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("tracked_routes", routes.stream().map(ApiJson::trackedRoute).toList());
+        return body;
+    }
+
+    static Map<String, Object> collectRunsResponse(long trackedRouteId, List<CollectRun> runs) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("tracked_route_id", trackedRouteId);
+        body.put("runs", runs.stream().map(ApiJson::collectRun).toList());
+        return body;
+    }
+
+    static Map<String, Object> collectRun(CollectRun run) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", run.id());
+        body.put("origin", run.origin());
+        body.put("destination", run.destination());
+        body.put("from_date", run.fromDate());
+        body.put("to_date", run.toDate());
+        body.put("trigger", run.trigger());
+        body.put("status", run.status());
+        body.put("started_at", run.startedAt());
+        body.put("finished_at", run.finishedAt());
+        body.put("collected_at", run.collectedAt());
+        body.put("error", run.error());
+        body.put("scraper_log", run.scraperLog() == null ? "" : run.scraperLog());
         return body;
     }
 
