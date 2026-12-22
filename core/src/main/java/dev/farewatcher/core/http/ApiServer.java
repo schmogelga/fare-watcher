@@ -14,6 +14,7 @@ import com.sun.net.httpserver.HttpServer;
 import dev.farewatcher.core.aggregate.FareAggregator;
 import dev.farewatcher.core.db.Database;
 import dev.farewatcher.core.ingest.FareCollectionQuery;
+import dev.farewatcher.core.ingest.FarePointRepository;
 
 /**
  * Localhost Core HTTP API (M4) built on JDK {@link HttpServer}.
@@ -26,6 +27,8 @@ import dev.farewatcher.core.ingest.FareCollectionQuery;
  *   <li>{@code GET /v1/airports} — IATA + city catalog, optional {@code q} filter
  *   <li>{@code GET /v1/collections} — stored fare collections, optional route filter
  *   <li>{@code GET /v1/collections/rows} — fare points for one collection identity
+ *   <li>{@code DELETE /v1/collections} — delete one snapshot identity
+ *   <li>{@code DELETE /v1/fares} — delete one route's prices, or all fare prices
  *   <li>{@code POST /v1/collect} — start fixture scraper, then import the snapshot
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
@@ -62,6 +65,7 @@ public final class ApiServer implements AutoCloseable {
         HttpServer httpServer = HttpServer.create(address, 0);
         FareAggregator aggregator = new FareAggregator(connection);
         FareCollectionQuery collections = new FareCollectionQuery(connection);
+        FarePointRepository farePoints = new FarePointRepository(connection);
 
         httpServer.createContext("/health", exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
@@ -73,8 +77,9 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext("/v1/fares/history", new FareHistoryHandler(aggregator));
         httpServer.createContext("/v1/fares/departures", new FareDeparturesHandler(aggregator));
         httpServer.createContext("/v1/airports", new AirportsHandler(connection));
-        httpServer.createContext("/v1/collections", new CollectionsHandler(collections));
+        httpServer.createContext("/v1/collections", new CollectionsHandler(collections, farePoints));
         httpServer.createContext("/v1/collections/rows", new CollectionRowsHandler(collections));
+        httpServer.createContext("/v1/fares", new FaresDeleteHandler(farePoints));
         httpServer.createContext(
                 "/v1/collect", new CollectHandler(new CollectService(connection, config.collectSettings())));
         httpServer.createContext("/openapi.yaml", exchange -> {

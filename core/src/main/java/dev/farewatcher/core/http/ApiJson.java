@@ -120,6 +120,12 @@ final class ApiJson {
         return body;
     }
 
+    static Map<String, Object> deletedRows(int deletedRows) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("deleted_rows", deletedRows);
+        return body;
+    }
+
     static Map<String, Object> error(String message) {
         return Map.of("error", message);
     }
