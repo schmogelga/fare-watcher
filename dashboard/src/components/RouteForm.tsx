@@ -1,49 +1,46 @@
+import type { Airport } from '../api/types'
+import { AirportSelect } from './AirportSelect'
+
 export type RouteFormProps = {
   origin: string
   destination: string
+  airports: Airport[]
   onOriginChange: (value: string) => void
   onDestinationChange: (value: string) => void
   disabled?: boolean
+  idPrefix: string
 }
 
 export function RouteForm({
   origin,
   destination,
+  airports,
   onOriginChange,
   onDestinationChange,
   disabled = false,
+  idPrefix,
 }: RouteFormProps) {
   return (
     <fieldset className="panel route-form" disabled={disabled}>
       <legend>Route</legend>
-      <label className="field">
-        <span>Origin</span>
-        <input
-          name="origin"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={8}
-          placeholder="POA"
-          value={origin}
-          onChange={(event) => onOriginChange(event.target.value)}
-          aria-label="Origin airport code"
-        />
-      </label>
-      <label className="field">
-        <span>Destination</span>
-        <input
-          name="destination"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={8}
-          placeholder="LIS"
-          value={destination}
-          onChange={(event) => onDestinationChange(event.target.value)}
-          aria-label="Destination airport code"
-        />
-      </label>
+      <AirportSelect
+        label="Origin"
+        ariaLabel={`${idPrefix} origin airport`}
+        value={origin}
+        airports={airports}
+        onChange={onOriginChange}
+        disabled={disabled}
+        placeholder="POA or Porto Alegre"
+      />
+      <AirportSelect
+        label="Destination"
+        ariaLabel={`${idPrefix} destination airport`}
+        value={destination}
+        airports={airports}
+        onChange={onDestinationChange}
+        disabled={disabled}
+        placeholder="LIS or Lisbon"
+      />
     </fieldset>
   )
 }
