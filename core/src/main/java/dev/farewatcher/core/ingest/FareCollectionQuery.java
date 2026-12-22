@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Lists stored fare collections grouped by snapshot identity (R1).
+ * Lists stored fare collections grouped by snapshot identity (R1) and their rows (R2).
  */
 public final class FareCollectionQuery {
 
@@ -27,6 +27,17 @@ public final class FareCollectionQuery {
             WHERE origin = ?
               AND destination = ?
             ORDER BY collected_at DESC, origin, destination, source, trip_type, departure_date
+            """;
+
+    private static final String SELECT_ROWS = """
+            SELECT departure_date, price, currency
+            FROM fare_points
+            WHERE source = ?
+              AND origin = ?
+              AND destination = ?
+              AND trip_type = ?
+              AND collected_at = ?
+            ORDER BY departure_date
             """;
 
     private final Connection connection;
@@ -79,6 +90,40 @@ public final class FareCollectionQuery {
                             rows.departureDates));
         }
         return List.copyOf(collections);
+    }
+
+    /**
+     * Rows for one snapshot identity. Unknown identity returns an empty list.
+     *
+     * @return fare rows ordered by {@code departure_date}
+     */
+    public List<FareCollectionRow> rows(
+            String source, String origin, String destination, String tripType, String collectedAt)
+            throws SQLException {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(destination, "destination");
+        Objects.requireNonNull(tripType, "tripType");
+        Objects.requireNonNull(collectedAt, "collectedAt");
+
+        List<FareCollectionRow> rows = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(SELECT_ROWS)) {
+            statement.setString(1, source);
+            statement.setString(2, origin);
+            statement.setString(3, destination);
+            statement.setString(4, tripType);
+            statement.setString(5, collectedAt);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    rows.add(
+                            new FareCollectionRow(
+                                    rs.getString("departure_date"),
+                                    rs.getDouble("price"),
+                                    rs.getString("currency")));
+                }
+            }
+        }
+        return List.copyOf(rows);
     }
 
     private record CollectionKey(

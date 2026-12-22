@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -149,6 +149,63 @@ paths:
                 $ref: "#/components/schemas/FareCollectionsResponse"
         "400":
           description: Only one of `origin` or `destination` was provided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/collections/rows:
+    get:
+      operationId: getCollectionRows
+      summary: Fare points for one stored collection identity
+      description: |
+        Returns rows for the snapshot identity (`source`, `origin`, `destination`, `trip_type`, `collected_at`).
+        An unknown identity returns **200** with an empty `rows` list (not 404), matching the empty-list pattern used by collection listing and fare history.
+      parameters:
+        - name: source
+          in: query
+          required: true
+          schema:
+            type: string
+            example: playwright-generic
+        - name: origin
+          in: query
+          required: true
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: true
+          schema:
+            type: string
+            example: LIS
+        - name: trip_type
+          in: query
+          required: true
+          schema:
+            type: string
+            example: one_way
+        - name: collected_at
+          in: query
+          required: true
+          schema:
+            type: string
+            example: "2026-12-15T14:30:00Z"
+      responses:
+        "200":
+          description: Rows for that collection, ordered by `departure_date`. Empty `rows` when the identity is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareCollectionRowsResponse"
+        "400":
+          description: One or more identity query parameters are missing
           content:
             application/json:
               schema:
@@ -338,6 +395,36 @@ components:
           items:
             type: string
             format: date
+    FareCollectionRow:
+      type: object
+      required: [departure_date, price, currency]
+      properties:
+        departure_date:
+          type: string
+          format: date
+        price:
+          type: number
+        currency:
+          type: string
+          example: BRL
+    FareCollectionRowsResponse:
+      type: object
+      required: [source, origin, destination, trip_type, collected_at, rows]
+      properties:
+        source:
+          type: string
+        origin:
+          type: string
+        destination:
+          type: string
+        trip_type:
+          type: string
+        collected_at:
+          type: string
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/FareCollectionRow"
     FareCollectionsResponse:
       type: object
       required: [collections]

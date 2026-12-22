@@ -29,7 +29,7 @@ import dev.farewatcher.core.snapshot.FareRow;
 import dev.farewatcher.core.snapshot.Snapshot;
 
 /**
- * R1 {@code GET /v1/collections} acceptance tests.
+ * R1 {@code GET /v1/collections} and R2 {@code GET /v1/collections/rows} acceptance tests.
  */
 class CollectionsApiTest {
 
@@ -155,6 +155,113 @@ class CollectionsApiTest {
         assertEquals("playwright-generic", collections.get(1).get("source").asText());
         assertEquals(2, collections.get(0).get("price_count").asInt());
         assertEquals(1, collections.get(1).get("price_count").asInt());
+    }
+
+    @Test
+    void rowsReturnsOnlyThatCollectionOrderedByDepartureDate() throws Exception {
+        startSeededServer();
+
+        HttpResponse<String> response =
+                get(
+                        rowsPath(
+                                "test-seed",
+                                "poa",
+                                "lis",
+                                "one_way",
+                                "2026-12-11T12:00:00Z"));
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals("test-seed", body.get("source").asText());
+        assertEquals("POA", body.get("origin").asText());
+        assertEquals("LIS", body.get("destination").asText());
+        assertEquals("one_way", body.get("trip_type").asText());
+        assertEquals("2026-12-11T12:00:00Z", body.get("collected_at").asText());
+
+        JsonNode rows = body.get("rows");
+        assertEquals(3, rows.size());
+        assertEquals("2027-09-10", rows.get(0).get("departure_date").asText());
+        assertEquals(2750.0, rows.get(0).get("price").asDouble());
+        assertEquals("BRL", rows.get(0).get("currency").asText());
+        assertEquals("2027-09-17", rows.get(1).get("departure_date").asText());
+        assertEquals(3000.0, rows.get(1).get("price").asDouble());
+        assertEquals("2027-10-01", rows.get(2).get("departure_date").asText());
+        assertEquals(2650.0, rows.get(2).get("price").asDouble());
+    }
+
+    @Test
+    void rowsExcludeOtherCollectionsAndRoutes() throws Exception {
+        startSeededServer();
+
+        JsonNode otherInstant =
+                ApiJson.MAPPER.readTree(
+                        get(rowsPath("test-seed", "POA", "LIS", "one_way", "2026-12-10T10:00:00Z"))
+                                .body());
+        assertEquals(2, otherInstant.get("rows").size());
+        assertEquals(2900.0, otherInstant.get("rows").get(0).get("price").asDouble());
+
+        JsonNode otherRoute =
+                ApiJson.MAPPER.readTree(
+                        get(
+                                        rowsPath(
+                                                "playwright-generic",
+                                                "OPO",
+                                                "GRU",
+                                                "one_way",
+                                                "2026-12-12T09:00:00Z"))
+                                .body());
+        assertEquals(2, otherRoute.get("rows").size());
+        assertEquals("OPO", otherRoute.get("origin").asText());
+        for (JsonNode row : otherRoute.get("rows")) {
+            assertTrue(row.get("price").asDouble() < 2000.0);
+        }
+    }
+
+    @Test
+    void unknownIdentityReturnsEmptyRows() throws Exception {
+        startSeededServer();
+
+        HttpResponse<String> response =
+                get(rowsPath("missing-source", "POA", "LIS", "one_way", "2026-12-11T12:00:00Z"));
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals(0, body.get("rows").size());
+        assertEquals("missing-source", body.get("source").asText());
+    }
+
+    @Test
+    void incompleteIdentityIsBadRequest() throws Exception {
+        startSeededServer();
+
+        assertEquals(400, get("/v1/collections/rows").statusCode());
+        assertEquals(
+                400,
+                get("/v1/collections/rows?origin=POA&destination=LIS&trip_type=one_way&collected_at="
+                                + enc("2026-12-11T12:00:00Z"))
+                        .statusCode());
+        assertEquals(
+                400,
+                get(rowsPath("test-seed", "POA", "LIS", "one_way", "")).statusCode());
+    }
+
+    @Test
+    void listCollectionsStillWorksAlongsideRowsRoute() throws Exception {
+        startSeededServer();
+
+        assertEquals(3, collections(get("/v1/collections")).size());
+    }
+
+    private static String rowsPath(
+            String source, String origin, String destination, String tripType, String collectedAt) {
+        return "/v1/collections/rows?source="
+                + enc(source)
+                + "&origin="
+                + enc(origin)
+                + "&destination="
+                + enc(destination)
+                + "&trip_type="
+                + enc(tripType)
+                + "&collected_at="
+                + enc(collectedAt);
     }
 
     private void startSeededServer() throws Exception {
