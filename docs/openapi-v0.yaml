@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -473,6 +473,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/collect-runs:
+    get:
+      operationId: getCollectRuns
+      summary: List Collect runs for one selected tracked route
+      description: |
+        Returns Collect runs whose origin, destination, and departure window match the selected
+        tracked route, newest first. Each run includes the saved scraper log. An empty log is
+        the empty string. Manual Collect fares and later scheduled Collects both appear.
+        Incoming-folder imports that were not Collect runs stay out. An unknown
+        `tracked_route_id` or a registered route with no runs returns HTTP 200 with an empty
+        `runs` list.
+      parameters:
+        - name: tracked_route_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            example: 1
+      responses:
+        "200":
+          description: Collect runs for that tracked route, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectRunsResponse"
+        "400":
+          description: Missing or invalid `tracked_route_id`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/airports:
     get:
       operationId: getAirports
@@ -589,6 +633,64 @@ components:
         created_at:
           type: string
           description: Registration instant (ISO-8601)
+    CollectRun:
+      type: object
+      required:
+        - id
+        - origin
+        - destination
+        - from_date
+        - to_date
+        - trigger
+        - status
+        - started_at
+        - finished_at
+        - scraper_log
+      properties:
+        id:
+          type: integer
+          format: int64
+        origin:
+          type: string
+        destination:
+          type: string
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        trigger:
+          type: string
+          enum: [manual, scheduled]
+        status:
+          type: string
+          enum: [imported, quarantined, failed]
+        started_at:
+          type: string
+        finished_at:
+          type: string
+        collected_at:
+          type: string
+          nullable: true
+          description: Snapshot `collected_at` when a snapshot was imported or quarantined
+        error:
+          type: string
+          nullable: true
+        scraper_log:
+          type: string
+          description: Saved scraper log for this run. Empty string when the CLI wrote none.
+    CollectRunsResponse:
+      type: object
+      required: [tracked_route_id, runs]
+      properties:
+        tracked_route_id:
+          type: integer
+          format: int64
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollectRun"
     TrackedRoutesResponse:
       type: object
       required: [tracked_routes]
