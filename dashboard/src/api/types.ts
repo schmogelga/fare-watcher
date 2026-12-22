@@ -102,6 +102,11 @@ export type FareDeleteResponse = {
   deleted_rows: number
 }
 
+export type CollectTimesResponse = {
+  timezone: string
+  times: string[]
+}
+
 export type TrackedRoute = {
   id: number
   origin: string

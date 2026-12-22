@@ -24,7 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * T6 serve schedule: Collect registered routes at 10:00 and 16:00 America/Sao_Paulo.
+ * Serve schedule: Collect registered routes at each saved America/Sao_Paulo time.
+ * Defaults remain 10:00 and 16:00 when none have been saved yet.
  */
 class TrackedCollectScheduleTest {
 
@@ -176,6 +177,50 @@ class TrackedCollectScheduleTest {
         HttpResponse<String> processed = get("/v1/collections?origin=POA&destination=LIS");
         assertEquals(200, processed.statusCode());
         assertEquals(1, ApiJson.MAPPER.readTree(processed.body()).get("collections").size());
+    }
+
+    @Test
+    void collectsAtASavedExtraTime() throws Exception {
+        start(saoPaulo(2026, 12, 22, 11, 0, 0), stub("stub-scraper-record-order.sh"));
+        long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
+        HttpResponse<String> added = post("/v1/collect-times", "{\"time\":\"12:30\"}");
+        assertEquals(200, added.statusCode());
+
+        clock.set(saoPaulo(2026, 12, 22, 12, 30, 0));
+        waitForRunCount(route, 1);
+        assertEquals("scheduled", getRuns(route).get("runs").get(0).get("trigger").asText());
+    }
+
+    @Test
+    void removedDefaultTimeDoesNotCollect() throws Exception {
+        start(saoPaulo(2026, 12, 22, 9, 0, 0), stub("stub-scraper-record-order.sh"));
+        long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
+        HttpResponse<String> removed = delete("/v1/collect-times?time=10:00");
+        assertEquals(200, removed.statusCode());
+
+        clock.set(saoPaulo(2026, 12, 22, 10, 0, 0));
+        Thread.sleep(400);
+        assertEquals(0, getRuns(route).get("runs").size());
+
+        clock.set(saoPaulo(2026, 12, 22, 16, 0, 0));
+        waitForRunCount(route, 1);
+    }
+
+    @Test
+    void missedSavedTimeDoesNotCatchUpWhenServeStartsLate() throws Exception {
+        dbPath = tempDir.resolve("fare-watcher.db");
+        try (var connection = dev.farewatcher.core.db.Database.open(dbPath)) {
+            new dev.farewatcher.core.db.CollectTimeRepository(connection).add("12:30");
+        }
+        start(saoPaulo(2026, 12, 22, 12, 35, 0), stub("stub-scraper-record-order.sh"));
+        long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
+
+        clock.set(saoPaulo(2026, 12, 22, 12, 36, 0));
+        Thread.sleep(300);
+        assertEquals(0, getRuns(route).get("runs").size());
+
+        clock.set(saoPaulo(2026, 12, 22, 16, 0, 0));
+        waitForRunCount(route, 1);
     }
 
     @Test

@@ -2,7 +2,10 @@ package dev.farewatcher.core.http;
 
 import java.time.Instant;
 
-/** Stepped clock for schedule tests. Advancing time unblocks {@link #await}. */
+/**
+ * Stepped clock for schedule tests. Advancing time unblocks {@link #await}. A short wait
+ * timeout also returns so the scheduler can re-read saved Collect times.
+ */
 final class ManualScheduleClock implements ScheduleClock {
 
     private Instant now;
@@ -24,8 +27,8 @@ final class ManualScheduleClock implements ScheduleClock {
     @Override
     public void await(Instant target) throws InterruptedException {
         synchronized (this) {
-            while (now.isBefore(target)) {
-                wait();
+            if (now.isBefore(target)) {
+                wait(50L);
             }
         }
     }

@@ -3,28 +3,28 @@ package dev.farewatcher.core.http;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 import dev.farewatcher.core.db.CollectRunRepository;
+import dev.farewatcher.core.db.CollectTimeRepository;
+import dev.farewatcher.core.db.CollectTimes;
 import dev.farewatcher.core.db.TrackedRoute;
 import dev.farewatcher.core.db.TrackedRouteRepository;
 
 /**
- * While {@code serve} is running, Collects every registered route at 10:00 and 16:00
- * America/Sao_Paulo. Routes run sequentially in registration order through
- * {@link CollectService}. A slot that passed while serve was down is skipped.
+ * While {@code serve} is running, Collects every registered route at each saved Collect
+ * time in America/Sao_Paulo. When none have been saved yet, the times are 10:00 and 16:00.
+ * Routes run sequentially in registration order through {@link CollectService}. A slot that
+ * passed while serve was down is skipped.
  */
 final class TrackedCollectScheduler implements AutoCloseable {
 
-    static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
-    static final LocalTime MORNING = LocalTime.of(10, 0);
-    static final LocalTime AFTERNOON = LocalTime.of(16, 0);
-
     private final CollectService collectService;
     private final TrackedRouteRepository trackedRoutes;
+    private final CollectTimeRepository collectTimes;
     private final Object ingestLock;
     private final ScheduleClock clock;
     private final Thread thread;
@@ -33,10 +33,12 @@ final class TrackedCollectScheduler implements AutoCloseable {
     TrackedCollectScheduler(
             CollectService collectService,
             TrackedRouteRepository trackedRoutes,
+            CollectTimeRepository collectTimes,
             Object ingestLock,
             ScheduleClock clock) {
         this.collectService = Objects.requireNonNull(collectService, "collectService");
         this.trackedRoutes = Objects.requireNonNull(trackedRoutes, "trackedRoutes");
+        this.collectTimes = Objects.requireNonNull(collectTimes, "collectTimes");
         this.ingestLock = Objects.requireNonNull(ingestLock, "ingestLock");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.thread = new Thread(this::loop, "tracked-collect-schedule");
@@ -45,6 +47,10 @@ final class TrackedCollectScheduler implements AutoCloseable {
 
     void start() {
         thread.start();
+    }
+
+    void timesChanged() {
+        thread.interrupt();
     }
 
     @Override
@@ -58,48 +64,88 @@ final class TrackedCollectScheduler implements AutoCloseable {
         }
     }
 
-    static boolean isExactSlot(Instant instant) {
-        ZonedDateTime local = instant.atZone(ZONE);
-        LocalTime time = local.toLocalTime();
-        return time.equals(MORNING) || time.equals(AFTERNOON);
+    static boolean isExactSlot(Instant instant, List<LocalTime> slots) {
+        LocalTime time = instant.atZone(CollectTimes.ZONE).toLocalTime();
+        for (LocalTime slot : slots) {
+            if (time.equals(slot)) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    static Instant slotInstant(Instant instant) {
-        ZonedDateTime local = instant.atZone(ZONE);
-        LocalTime slot = local.toLocalTime().getHour() < 16 ? MORNING : AFTERNOON;
-        return local.toLocalDate().atTime(slot).atZone(ZONE).toInstant();
+    static Instant nextSlotStrictlyAfter(Instant instant, List<LocalTime> slots) {
+        if (slots.isEmpty()) {
+            throw new IllegalArgumentException("at least one collect time is required");
+        }
+        ZonedDateTime local = instant.atZone(CollectTimes.ZONE);
+        LocalTime now = local.toLocalTime();
+        for (LocalTime slot : slots) {
+            if (now.isBefore(slot)) {
+                return local.toLocalDate().atTime(slot).atZone(CollectTimes.ZONE).toInstant();
+            }
+        }
+        return local.toLocalDate()
+                .plusDays(1)
+                .atTime(slots.get(0))
+                .atZone(CollectTimes.ZONE)
+                .toInstant();
     }
 
-    static Instant nextSlotStrictlyAfter(Instant instant) {
-        ZonedDateTime local = instant.atZone(ZONE);
-        ZonedDateTime morning = local.toLocalDate().atTime(MORNING).atZone(ZONE);
-        ZonedDateTime afternoon = local.toLocalDate().atTime(AFTERNOON).atZone(ZONE);
-        if (local.isBefore(morning)) {
-            return morning.toInstant();
+    static List<LocalTime> parseSlots(List<String> times) {
+        List<LocalTime> slots = new ArrayList<>();
+        for (String time : times) {
+            slots.add(CollectTimes.parse(time));
         }
-        if (local.isBefore(afternoon)) {
-            return afternoon.toInstant();
-        }
-        return local.toLocalDate().plusDays(1).atTime(MORNING).atZone(ZONE).toInstant();
+        slots.sort(LocalTime::compareTo);
+        return List.copyOf(slots);
     }
 
     private void loop() {
-        try {
-            Instant startedAt = clock.instant();
-            if (isExactSlot(startedAt)) {
-                collectRegisteredRoutes();
-            }
-            Instant next = nextSlotStrictlyAfter(clock.instant());
-            while (!closed) {
+        Instant lastCollected = null;
+        Instant startedAt = clock.instant();
+        Instant after = startedAt;
+        List<LocalTime> startedSlots = loadSlots();
+        if (isExactSlot(startedAt, startedSlots)) {
+            collectRegisteredRoutes();
+            lastCollected = startedAt;
+        }
+        while (!closed) {
+            List<LocalTime> slots = loadSlots();
+            Instant next = nextSlotStrictlyAfter(after, slots);
+            try {
                 clock.await(next);
+            } catch (InterruptedException e) {
                 if (closed) {
+                    Thread.currentThread().interrupt();
                     return;
                 }
-                collectRegisteredRoutes();
-                next = nextSlotStrictlyAfter(clock.instant());
+                Thread.interrupted();
+                continue;
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            if (closed) {
+                return;
+            }
+            Instant now = clock.instant();
+            slots = loadSlots();
+            LocalTime nextTime = next.atZone(CollectTimes.ZONE).toLocalTime();
+            if (!now.isBefore(next)
+                    && slots.contains(nextTime)
+                    && (lastCollected == null || next.isAfter(lastCollected))) {
+                collectRegisteredRoutes();
+                lastCollected = next;
+                after = next;
+            }
+        }
+    }
+
+    private List<LocalTime> loadSlots() {
+        synchronized (ingestLock) {
+            try {
+                return parseSlots(collectTimes.listEffective());
+            } catch (SQLException e) {
+                return parseSlots(CollectTimes.DEFAULTS);
+            }
         }
     }
 

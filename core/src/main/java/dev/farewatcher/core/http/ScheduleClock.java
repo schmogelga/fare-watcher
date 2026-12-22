@@ -4,7 +4,8 @@ import java.time.Instant;
 
 /**
  * Clock used by the serve Collect schedule. Tests inject a stepped clock so CI does not
- * wait until 10:00 or 16:00 America/Sao_Paulo.
+ * wait until a saved America/Sao_Paulo Collect time. {@link #await} may return before the
+ * target so the scheduler can re-read saved times.
  */
 interface ScheduleClock {
 

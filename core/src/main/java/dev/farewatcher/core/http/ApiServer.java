@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import com.sun.net.httpserver.HttpServer;
 
 import dev.farewatcher.core.aggregate.FareAggregator;
+import dev.farewatcher.core.db.CollectTimeRepository;
 import dev.farewatcher.core.db.Database;
 import dev.farewatcher.core.db.TrackedRouteRepository;
 import dev.farewatcher.core.ingest.FareCollectionQuery;
@@ -34,6 +35,7 @@ import dev.farewatcher.core.ingest.FarePointRepository;
  *   <li>{@code POST /v1/import} — import every JSON snapshot currently in incoming/
  *   <li>{@code GET|POST|DELETE /v1/tracked-routes} — list, register, or delete one tracked route
  *   <li>{@code GET /v1/collect-runs} — Collect runs with scraper logs, including after tracking is deleted
+ *   <li>{@code GET|POST|DELETE /v1/collect-times} — list, add, or remove shared Collect times
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
@@ -61,8 +63,8 @@ public final class ApiServer implements AutoCloseable {
     /**
      * Opens SQLite, binds the HTTP server, and starts accepting connections.
      *
-     * <p>HTTP tests use this entry so a wall-clock 10:00 or 16:00 America/Sao_Paulo slot cannot
-     * start Collect during CI. Production {@code serve} uses {@link #startServing}.
+     * <p>HTTP tests use this entry so a wall-clock Collect time cannot start Collect during CI.
+     * Production {@code serve} uses {@link #startServing}.
      *
      * @param openApiPath path to the checked-in OpenAPI YAML (may be missing → 404 on that route)
      */
@@ -71,8 +73,8 @@ public final class ApiServer implements AutoCloseable {
     }
 
     /**
-     * Same as {@link #start}, and also Collects registered routes at 10:00 and 16:00
-     * America/Sao_Paulo while the process stays up.
+     * Same as {@link #start}, and also Collects registered routes at each saved Collect time
+     * (default 10:00 and 16:00 America/Sao_Paulo) while the process stays up.
      */
     public static ApiServer startServing(ApiConfig config, Path openApiPath) throws IOException {
         return start(config, openApiPath, SystemScheduleClock.system());
@@ -115,6 +117,24 @@ public final class ApiServer implements AutoCloseable {
                 new ImportHandler(new IncomingImportService(connection, collectSettings, ingestLock)));
         httpServer.createContext("/v1/tracked-routes", new TrackedRoutesHandler(connection));
         httpServer.createContext("/v1/collect-runs", new CollectRunsHandler(connection));
+        CollectTimeRepository collectTimeRepository = new CollectTimeRepository(connection);
+        TrackedCollectScheduler scheduler = null;
+        if (clock != null) {
+            scheduler =
+                    new TrackedCollectScheduler(
+                            collectService,
+                            new TrackedRouteRepository(connection),
+                            collectTimeRepository,
+                            ingestLock,
+                            clock);
+        }
+        TrackedCollectScheduler runningScheduler = scheduler;
+        httpServer.createContext(
+                "/v1/collect-times",
+                new CollectTimesHandler(
+                        collectTimeRepository,
+                        ingestLock,
+                        runningScheduler == null ? null : runningScheduler::timesChanged));
         httpServer.createContext("/openapi.yaml", exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
                 HttpResponses.methodNotAllowed(exchange);
@@ -130,14 +150,7 @@ public final class ApiServer implements AutoCloseable {
 
         httpServer.setExecutor(Executors.newCachedThreadPool());
         httpServer.start();
-        TrackedCollectScheduler scheduler = null;
-        if (clock != null) {
-            scheduler =
-                    new TrackedCollectScheduler(
-                            collectService,
-                            new TrackedRouteRepository(connection),
-                            ingestLock,
-                            clock);
+        if (scheduler != null) {
             scheduler.start();
         }
         return new ApiServer(config, connection, httpServer, openApiPath, scheduler);

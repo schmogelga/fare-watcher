@@ -32,6 +32,11 @@ export const emptyIncomingImport: IncomingImportResponse = {
   quarantined_files: 0,
 }
 
+export const defaultCollectTimes = {
+  timezone: 'America/Sao_Paulo',
+  times: ['10:00', '16:00'],
+}
+
 export const sampleTrackedRoute = {
   id: 1,
   origin: 'POA',
