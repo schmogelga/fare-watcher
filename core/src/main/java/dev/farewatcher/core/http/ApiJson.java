@@ -12,6 +12,7 @@ import dev.farewatcher.core.aggregate.BestBuyMoment;
 import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
+import dev.farewatcher.core.ingest.FareCollectionRow;
 import dev.farewatcher.core.ingest.FareCollectionSummary;
 
 /**
@@ -50,6 +51,23 @@ final class ApiJson {
         body.put("origin", origin);
         body.put("destination", destination);
         body.put("departure_dates", List.copyOf(departureDates));
+        return body;
+    }
+
+    static Map<String, Object> collectionRowsResponse(
+            String source,
+            String origin,
+            String destination,
+            String tripType,
+            String collectedAt,
+            List<FareCollectionRow> rows) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("source", source);
+        body.put("origin", origin);
+        body.put("destination", destination);
+        body.put("trip_type", tripType);
+        body.put("collected_at", collectedAt);
+        body.put("rows", rows.stream().map(ApiJson::collectionRow).toList());
         return body;
     }
 
@@ -104,6 +122,14 @@ final class ApiJson {
 
     static Map<String, Object> error(String message) {
         return Map.of("error", message);
+    }
+
+    private static Map<String, Object> collectionRow(FareCollectionRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("departure_date", row.departureDate());
+        map.put("price", row.price());
+        map.put("currency", row.currency());
+        return map;
     }
 
     private static Map<String, Object> collection(FareCollectionSummary summary) {
