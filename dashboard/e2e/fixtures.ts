@@ -1,4 +1,19 @@
-import type { AirportsResponse, FareDeparturesResponse, FareHistoryResponse } from '../src/api/types'
+import type {
+  AirportsResponse,
+  CollectImportedResponse,
+  FareDeparturesResponse,
+  FareHistoryResponse,
+} from '../src/api/types'
+
+export const sampleCollect: CollectImportedResponse = {
+  status: 'imported',
+  origin: 'POA',
+  destination: 'LIS',
+  from_date: '2027-09-10',
+  to_date: '2027-09-17',
+  inserted_rows: 2,
+  snapshot: 'processed/playwright-generic_POA-LIS.json',
+}
 
 export const sampleDepartures: FareDeparturesResponse = {
   origin: 'POA',
