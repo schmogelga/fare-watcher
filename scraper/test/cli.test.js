@@ -10,10 +10,11 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "bin", "cli.js");
 const fixturePath = path.join(root, "fixtures", "sample-results.html");
 
-function runCli(args) {
+function runCli(args, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], {
       cwd: root,
+      env: { ...process.env, ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -60,23 +61,55 @@ describe("CLI live or fixture", () => {
     }
   });
 
-  it("selects the live stub when --fixture is omitted", async () => {
+  it("selects the live path when --fixture is omitted", async () => {
     const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-cli-"));
     try {
-      const result = await runCli([
-        "--origin",
-        "POA",
-        "--destination",
-        "LIS",
-        "--from-date",
-        "2027-09-01",
-        "--to-date",
-        "2027-10-31",
-        "--out-dir",
-        outDir,
-      ]);
+      const result = await runCli(
+        [
+          "--origin",
+          "POA",
+          "--destination",
+          "LIS",
+          "--from-date",
+          "2027-09-01",
+          "--to-date",
+          "2027-10-31",
+          "--out-dir",
+          outDir,
+          "--collected-at",
+          "2026-12-15T14:30:00Z",
+        ],
+        { FARE_WATCHER_LIVE_SAMPLE: path.join(root, "fixtures", "live-sample.json") },
+      );
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(result.stdout, /^Wrote snapshot \(3 fares\): /m);
+      const files = await readdir(outDir);
+      assert.equal(files.length, 1);
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("exits non-zero on live failure and writes no snapshot", async () => {
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-cli-"));
+    try {
+      const result = await runCli(
+        [
+          "--origin",
+          "POA",
+          "--destination",
+          "LIS",
+          "--from-date",
+          "2027-09-01",
+          "--to-date",
+          "2027-10-31",
+          "--out-dir",
+          outDir,
+        ],
+        { FARE_WATCHER_LIVE_SAMPLE: path.join(root, "fixtures", "missing-live-sample.json") },
+      );
       assert.equal(result.code, 1);
-      assert.match(result.stderr, /Live scrape is not implemented yet/);
+      assert.match(result.stderr, /Scrape failed:/);
       const files = await readdir(outDir);
       assert.equal(files.length, 0);
     } finally {
