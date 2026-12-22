@@ -23,7 +23,7 @@ Import one snapshot (stop `serve` first if it already has the same database open
 ./gradlew run --args='import ../docs/fixtures/snapshot-v1-valid.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 ```
 
-Serve the API with explicit collect paths (fixture scraper only):
+Serve the API with explicit collect paths:
 
 ```bash
 ./gradlew run --args='serve --db ../data/fare-watcher.db --openapi ../docs/openapi-v0.yaml --node node --scraper ../scraper/bin/cli.js --incoming ../data/snapshots/incoming --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
@@ -50,6 +50,8 @@ Listens on `http://127.0.0.1:8080` by default. Health: `GET /health`. OpenAPI: `
 2. Reads the snapshot path the scraper prints.
 3. Imports on the same SQLite connection `serve` already holds.
 
-`200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing. The scraper still reads the local HTML fixture; this is not a live fare scrape.
+Core waits up to **180 seconds** for the scraper process. A timeout returns `504` with `Scraper process timed out after 180 seconds`. `200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing.
+
+Collect starts the CLI with origin, destination, dates, and `--out-dir`. Omitting `--fixture` selects the live calendar path. Pass `--fixture` on the CLI (or point `--scraper` at a wrapper that adds `--fixture`) for offline collect.
 
 Dashboard collect + history: [`../README.md`](../README.md#local-fixture-collect-dashboard). HTTP contract: [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml).

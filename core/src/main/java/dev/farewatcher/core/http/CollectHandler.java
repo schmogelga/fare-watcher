@@ -9,7 +9,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 
 /**
- * {@code POST /v1/collect} — run the fixture scraper, then import on the serve DB connection.
+ * {@code POST /v1/collect} — run the scraper CLI, then import on the serve DB connection.
  */
 final class CollectHandler implements HttpHandler {
 

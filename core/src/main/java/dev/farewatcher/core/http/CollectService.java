@@ -1,6 +1,7 @@
 package dev.farewatcher.core.http;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,14 +24,16 @@ import dev.farewatcher.core.ingest.ImportResult;
 import dev.farewatcher.core.ingest.SnapshotImporter;
 
 /**
- * Starts the fixture scraper as a separate process, then imports the snapshot on the serve
- * SQLite connection.
+ * Starts the scraper CLI as a separate process, then imports the snapshot on the serve
+ * SQLite connection. Core waits up to {@value #SCRAPE_TIMEOUT_SECONDS} seconds so a live
+ * calendar collect can finish.
  */
 final class CollectService {
 
     private static final Pattern SNAPSHOT_LINE =
             Pattern.compile("^Wrote snapshot \\(\\d+ fares\\): (.+)$");
-    private static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(60);
+    static final long SCRAPE_TIMEOUT_SECONDS = 180;
+    private static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(SCRAPE_TIMEOUT_SECONDS);
     private static final Pattern IATA = Pattern.compile("^[A-Z]{3}$");
     private static final Pattern ISO_DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
 
@@ -119,12 +126,27 @@ final class CollectService {
                             + e.getMessage());
         }
 
-        boolean finished = process.waitFor(SCRAPE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-        String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
-        if (!finished) {
+        ExecutorService readers = Executors.newFixedThreadPool(2);
+        Future<String> stdoutFuture = readers.submit(() -> readFully(process.getInputStream()));
+        Future<String> stderrFuture = readers.submit(() -> readFully(process.getErrorStream()));
+        boolean finished;
+        String stdout;
+        String stderr;
+        try {
+            finished = process.waitFor(SCRAPE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                process.waitFor(5, TimeUnit.SECONDS);
+                throw new CollectException(
+                        504, "Scraper process timed out after " + SCRAPE_TIMEOUT_SECONDS + " seconds");
+            }
+            stdout = stdoutFuture.get();
+            stderr = stderrFuture.get();
+        } catch (ExecutionException e) {
             process.destroyForcibly();
-            throw new CollectException(504, "Scraper process timed out");
+            throw new IOException("Unable to read scraper process output", e.getCause());
+        } finally {
+            readers.shutdownNow();
         }
         if (process.exitValue() != 0) {
             String detail = stderr.isBlank() ? stdout : stderr;
@@ -138,6 +160,10 @@ final class CollectService {
                     502, "Scraper did not write a snapshot file. Output: " + stdout.trim());
         }
         return snapshot;
+    }
+
+    private static String readFully(InputStream stream) throws IOException {
+        return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
     }
 
     private Path snapshotPathFromStdout(String stdout) {

@@ -29,7 +29,7 @@ import dev.farewatcher.core.ingest.FarePointRepository;
  *   <li>{@code GET /v1/collections/rows} — fare points for one collection identity
  *   <li>{@code DELETE /v1/collections} — delete one snapshot identity
  *   <li>{@code DELETE /v1/fares} — delete one route's prices, or all fare prices
- *   <li>{@code POST /v1/collect} — start fixture scraper, then import the snapshot
+ *   <li>{@code POST /v1/collect} — start scraper CLI, then import the snapshot
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
