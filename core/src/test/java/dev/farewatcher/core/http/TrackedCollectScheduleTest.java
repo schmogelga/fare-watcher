@@ -24,8 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Serve schedule: Collect registered routes at each saved America/Sao_Paulo time.
- * Defaults remain 10:00 and 16:00 when none have been saved yet.
+ * Serve schedule: Collect each registered route at that route's saved America/Sao_Paulo
+ * times. A new tracking starts with 10:00 and 16:00.
  */
 class TrackedCollectScheduleTest {
 
@@ -183,7 +183,8 @@ class TrackedCollectScheduleTest {
     void collectsAtASavedExtraTime() throws Exception {
         start(saoPaulo(2026, 12, 22, 11, 0, 0), stub("stub-scraper-record-order.sh"));
         long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
-        HttpResponse<String> added = post("/v1/collect-times", "{\"time\":\"12:30\"}");
+        HttpResponse<String> added =
+                post("/v1/collect-times", "{\"tracked_route_id\":" + route + ",\"time\":\"12:30\"}");
         assertEquals(200, added.statusCode());
 
         clock.set(saoPaulo(2026, 12, 22, 12, 30, 0));
@@ -195,7 +196,8 @@ class TrackedCollectScheduleTest {
     void removedDefaultTimeDoesNotCollect() throws Exception {
         start(saoPaulo(2026, 12, 22, 9, 0, 0), stub("stub-scraper-record-order.sh"));
         long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
-        HttpResponse<String> removed = delete("/v1/collect-times?time=10:00");
+        HttpResponse<String> removed =
+                delete("/v1/collect-times?tracked_route_id=" + route + "&time=10:00");
         assertEquals(200, removed.statusCode());
 
         clock.set(saoPaulo(2026, 12, 22, 10, 0, 0));
@@ -209,11 +211,15 @@ class TrackedCollectScheduleTest {
     @Test
     void missedSavedTimeDoesNotCatchUpWhenServeStartsLate() throws Exception {
         dbPath = tempDir.resolve("fare-watcher.db");
+        long route;
         try (var connection = dev.farewatcher.core.db.Database.open(dbPath)) {
-            new dev.farewatcher.core.db.CollectTimeRepository(connection).add("12:30");
+            route =
+                    new dev.farewatcher.core.db.TrackedRouteRepository(connection)
+                            .save("POA", "LIS", "2027-09-10", "2027-09-17")
+                            .id();
+            new dev.farewatcher.core.db.CollectTimeRepository(connection).add(route, "12:30");
         }
         start(saoPaulo(2026, 12, 22, 12, 35, 0), stub("stub-scraper-record-order.sh"));
-        long route = register("POA", "LIS", "2027-09-10", "2027-09-17");
 
         clock.set(saoPaulo(2026, 12, 22, 12, 36, 0));
         Thread.sleep(300);
@@ -221,6 +227,37 @@ class TrackedCollectScheduleTest {
 
         clock.set(saoPaulo(2026, 12, 22, 16, 0, 0));
         waitForRunCount(route, 1);
+    }
+
+    @Test
+    void collectsOnlyTheRouteThatSavedThatTime() throws Exception {
+        start(saoPaulo(2026, 12, 22, 9, 0, 0), stub("stub-scraper-record-order.sh"));
+        long morning = register("POA", "LIS", "2027-09-10", "2027-09-17");
+        long extra = register("GRU", "OPO", "2027-11-01", "2027-11-20");
+        assertEquals(
+                200,
+                delete("/v1/collect-times?tracked_route_id=" + extra + "&time=10:00").statusCode());
+        assertEquals(
+                200,
+                post("/v1/collect-times", "{\"tracked_route_id\":" + extra + ",\"time\":\"12:30\"}")
+                        .statusCode());
+
+        clock.set(saoPaulo(2026, 12, 22, 10, 0, 0));
+        waitForRunCount(morning, 1);
+        Thread.sleep(300);
+        assertEquals(0, getRuns(extra).get("runs").size());
+        assertEquals(
+                List.of("POA LIS 2027-09-10 2027-09-17"),
+                Files.readAllLines(incomingDir.resolve(".collect-order")));
+
+        clock.set(saoPaulo(2026, 12, 22, 12, 30, 0));
+        waitForRunCount(extra, 1);
+        assertEquals(1, getRuns(morning).get("runs").size());
+        assertEquals(
+                List.of(
+                        "POA LIS 2027-09-10 2027-09-17",
+                        "GRU OPO 2027-11-01 2027-11-20"),
+                Files.readAllLines(incomingDir.resolve(".collect-order")));
     }
 
     @Test

@@ -35,7 +35,7 @@ import dev.farewatcher.core.ingest.FarePointRepository;
  *   <li>{@code POST /v1/import} — import every JSON snapshot currently in incoming/
  *   <li>{@code GET|POST|DELETE /v1/tracked-routes} — list, register, or delete one tracked route
  *   <li>{@code GET /v1/collect-runs} — Collect runs with scraper logs, including after tracking is deleted
- *   <li>{@code GET|POST|DELETE /v1/collect-times} — list, add, or remove shared Collect times
+ *   <li>{@code GET|POST|PATCH|DELETE /v1/collect-times} — list, add, edit, or remove Collect times for one tracking
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
@@ -74,8 +74,8 @@ public final class ApiServer implements AutoCloseable {
     }
 
     /**
-     * Same as {@link #start}, and also Collects registered routes at each saved Collect time
-     * (default 10:00 and 16:00 America/Sao_Paulo) while the process stays up.
+     * Same as {@link #start}, and also Collects each registered route at that route's saved
+     * Collect times (default 10:00 and 16:00 America/Sao_Paulo) while the process stays up.
      */
     public static ApiServer startServing(ApiConfig config, Path openApiPath) throws IOException {
         return start(
@@ -131,26 +131,31 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext(
                 "/v1/import",
                 new ImportHandler(new IncomingImportService(connection, collectSettings, ingestLock)));
-        httpServer.createContext("/v1/tracked-routes", new TrackedRoutesHandler(connection));
-        httpServer.createContext("/v1/collect-runs", new CollectRunsHandler(connection));
         CollectTimeRepository collectTimeRepository = new CollectTimeRepository(connection);
+        TrackedRouteRepository trackedRouteRepository = new TrackedRouteRepository(connection);
         TrackedCollectScheduler scheduler = null;
         if (clock != null) {
             scheduler =
                     new TrackedCollectScheduler(
                             collectService,
-                            new TrackedRouteRepository(connection),
+                            trackedRouteRepository,
                             collectTimeRepository,
                             ingestLock,
                             clock);
         }
         TrackedCollectScheduler runningScheduler = scheduler;
+        Runnable scheduleChanged = runningScheduler == null ? null : runningScheduler::timesChanged;
+        httpServer.createContext(
+                "/v1/tracked-routes",
+                new TrackedRoutesHandler(connection, ingestLock, scheduleChanged));
+        httpServer.createContext("/v1/collect-runs", new CollectRunsHandler(connection));
         httpServer.createContext(
                 "/v1/collect-times",
                 new CollectTimesHandler(
                         collectTimeRepository,
+                        trackedRouteRepository,
                         ingestLock,
-                        runningScheduler == null ? null : runningScheduler::timesChanged));
+                        scheduleChanged));
         httpServer.createContext("/openapi.yaml", exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
                 HttpResponses.methodNotAllowed(exchange);

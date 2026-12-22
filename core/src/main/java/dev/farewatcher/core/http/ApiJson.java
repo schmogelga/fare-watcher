@@ -83,8 +83,9 @@ final class ApiJson {
         return body;
     }
 
-    static Map<String, Object> collectTimesResponse(List<String> times) {
+    static Map<String, Object> collectTimesResponse(long trackedRouteId, List<String> times) {
         Map<String, Object> body = new LinkedHashMap<>();
+        body.put("tracked_route_id", trackedRouteId);
         body.put("timezone", CollectTimes.ZONE.getId());
         body.put("times", List.copyOf(times));
         return body;

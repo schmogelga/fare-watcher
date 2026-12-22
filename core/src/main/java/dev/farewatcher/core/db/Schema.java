@@ -2,7 +2,7 @@ package dev.farewatcher.core.db;
 
 /**
  * SQLite DDL for raw fare points (M2), the airport catalog (C1), tracked routes (T1),
- * Collect runs with saved scraper logs (T3), and shared Collect times.
+ * Collect runs with saved scraper logs (T3), and per-tracking Collect times.
  *
  * <p>Fare-points idempotent key: one observation per source/route/trip/collection
  * instant/departure. Re-import of the same logical snapshot therefore inserts zero new rows.
@@ -76,10 +76,19 @@ public final class Schema {
             """;
 
     /**
-     * Shared America/Sao_Paulo Collect clock times. An empty table means the default
-     * 10:00 and 16:00 times still apply.
+     * America/Sao_Paulo Collect clock times for one tracked route. A new tracking starts
+     * with 10:00 and 16:00.
      */
-    public static final String COLLECT_TIMES = """
+    public static final String TRACKED_ROUTE_TIMES = """
+            CREATE TABLE IF NOT EXISTS tracked_route_times (
+              tracked_route_id INTEGER NOT NULL,
+              time TEXT NOT NULL,
+              PRIMARY KEY (tracked_route_id, time)
+            )
+            """;
+
+    /** Legacy shared Collect times from before per-tracking times. Dropped after migrate. */
+    public static final String LEGACY_COLLECT_TIMES = """
             CREATE TABLE IF NOT EXISTS collect_times (
               time TEXT PRIMARY KEY
             )

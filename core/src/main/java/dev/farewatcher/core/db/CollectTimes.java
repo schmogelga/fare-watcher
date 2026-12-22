@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Shared Collect clock times in America/Sao_Paulo. Times are {@code HH:mm}. When none have
- * been saved yet, the defaults are 10:00 and 16:00.
+ * Collect clock times in America/Sao_Paulo. Times are {@code HH:mm}. A new tracking starts
+ * with 10:00 and 16:00.
  */
 public final class CollectTimes {
 

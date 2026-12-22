@@ -19,7 +19,8 @@ import java.util.Optional;
  * or even when they match: each save is a separate row. The stored window is the calendar
  * dates given at insert; this store does not roll those dates forward.
  *
- * <p>Deleting a registration removes only that row. Collect runs and fare points stay.
+ * <p>Deleting a registration removes only that row and its Collect times. Collect runs
+ * and fare points stay. A new tracking starts with 10:00 and 16:00 America/Sao_Paulo.
  */
 public final class TrackedRouteRepository {
 
@@ -46,9 +47,11 @@ public final class TrackedRouteRepository {
             """;
 
     private final Connection connection;
+    private final CollectTimeRepository times;
 
     public TrackedRouteRepository(Connection connection) {
         this.connection = Objects.requireNonNull(connection, "connection");
+        this.times = new CollectTimeRepository(connection);
     }
 
     /**
@@ -73,8 +76,9 @@ public final class TrackedRouteRepository {
                 if (!keys.next()) {
                     throw new SQLException("tracked route insert did not return an id");
                 }
-                return new TrackedRoute(
-                        keys.getLong(1), origin, destination, fromDate, toDate, createdAt);
+                long id = keys.getLong(1);
+                times.insertDefaults(id);
+                return new TrackedRoute(id, origin, destination, fromDate, toDate, createdAt);
             }
         }
     }
@@ -104,10 +108,11 @@ public final class TrackedRouteRepository {
     }
 
     /**
-     * Removes one tracked-route registration. Collect runs, fare points, and airports stay.
-     * Returns {@code true} when a row was deleted.
+     * Removes one tracked-route registration and its Collect times. Collect runs, fare
+     * points, and airports stay. Returns {@code true} when a row was deleted.
      */
     public boolean delete(long id) throws SQLException {
+        times.deleteForRoute(id);
         try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
             statement.setLong(1, id);
             return statement.executeUpdate() > 0;

@@ -24,6 +24,7 @@ class CollectTimesApiTest {
 
     private ApiServer server;
     private HttpClient client;
+    private long trackedRouteId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -31,6 +32,7 @@ class CollectTimesApiTest {
         ApiConfig config = new ApiConfig(ApiConfig.DEFAULT_HOST, 0, dbPath);
         server = ApiServer.start(config, locateOpenApi());
         client = HttpClient.newHttpClient();
+        trackedRouteId = register("POA", "LIS", "2027-09-10", "2027-09-17");
     }
 
     @AfterEach
@@ -41,10 +43,11 @@ class CollectTimesApiTest {
     }
 
     @Test
-    void emptyStoreReturnsDefaultSaoPauloTimes() throws Exception {
-        HttpResponse<String> response = get("/v1/collect-times");
+    void newTrackingReturnsDefaultSaoPauloTimes() throws Exception {
+        HttpResponse<String> response = get("/v1/collect-times?tracked_route_id=" + trackedRouteId);
         assertEquals(200, response.statusCode());
         JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals(trackedRouteId, body.get("tracked_route_id").asLong());
         assertEquals("America/Sao_Paulo", body.get("timezone").asText());
         assertEquals(2, body.get("times").size());
         assertEquals("10:00", body.get("times").get(0).asText());
@@ -52,45 +55,138 @@ class CollectTimesApiTest {
     }
 
     @Test
-    void addThenListIncludesTheNewTime() throws Exception {
-        HttpResponse<String> created = post("{\"time\":\"12:30\"}");
+    void addEditThenListIncludesTheChangedTime() throws Exception {
+        HttpResponse<String> created =
+                post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"12:30\"}");
         assertEquals(200, created.statusCode());
         JsonNode times = ApiJson.MAPPER.readTree(created.body()).get("times");
         assertEquals(3, times.size());
-        assertEquals("10:00", times.get(0).asText());
         assertEquals("12:30", times.get(1).asText());
-        assertEquals("16:00", times.get(2).asText());
 
-        JsonNode listed = ApiJson.MAPPER.readTree(get("/v1/collect-times").body()).get("times");
+        HttpResponse<String> edited =
+                patch(
+                        "{\"tracked_route_id\":"
+                                + trackedRouteId
+                                + ",\"from\":\"12:30\",\"to\":\"13:15\"}");
+        assertEquals(200, edited.statusCode());
+        JsonNode listed =
+                ApiJson.MAPPER.readTree(get("/v1/collect-times?tracked_route_id=" + trackedRouteId).body())
+                        .get("times");
         assertEquals(3, listed.size());
-        assertEquals("12:30", listed.get(1).asText());
+        assertEquals("13:15", listed.get(1).asText());
     }
 
     @Test
-    void rejectsDuplicateInvalidAndLastTimeRemoval() throws Exception {
-        assertEquals(400, post("{\"time\":\"10:00\"}").statusCode());
-        assertTrue(post("{\"time\":\"10:00\"}").body().contains("already registered"));
-        assertEquals(400, post("{\"time\":\"9:00\"}").statusCode());
-        assertEquals(400, post("{\"time\":\"10:00:00\"}").statusCode());
+    void rejectsDuplicateInvalidLastTimeAndUnknownRoute() throws Exception {
+        assertEquals(
+                400,
+                post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"10:00\"}").statusCode());
+        assertTrue(
+                post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"10:00\"}")
+                        .body()
+                        .contains("already registered"));
+        assertEquals(
+                400, post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"9:00\"}").statusCode());
+        assertEquals(
+                400,
+                post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"10:00:00\"}").statusCode());
         assertEquals(400, post("{}").statusCode());
+        assertEquals(400, get("/v1/collect-times").statusCode());
+        assertEquals(400, get("/v1/collect-times?tracked_route_id=999").statusCode());
 
-        assertEquals(200, delete("/v1/collect-times?time=10:00").statusCode());
-        HttpResponse<String> last = delete("/v1/collect-times?time=16:00");
+        assertEquals(
+                200,
+                delete("/v1/collect-times?tracked_route_id=" + trackedRouteId + "&time=10:00")
+                        .statusCode());
+        HttpResponse<String> last =
+                delete("/v1/collect-times?tracked_route_id=" + trackedRouteId + "&time=16:00");
         assertEquals(400, last.statusCode());
         assertTrue(last.body().contains("at least one collect time"));
-        JsonNode remaining = ApiJson.MAPPER.readTree(get("/v1/collect-times").body()).get("times");
+        JsonNode remaining =
+                ApiJson.MAPPER.readTree(get("/v1/collect-times?tracked_route_id=" + trackedRouteId).body())
+                        .get("times");
         assertEquals(1, remaining.size());
         assertEquals("16:00", remaining.get(0).asText());
     }
 
     @Test
     void removeUnknownTimeIsRejected() throws Exception {
-        HttpResponse<String> missing = delete("/v1/collect-times?time=12:00");
+        HttpResponse<String> missing =
+                delete("/v1/collect-times?tracked_route_id=" + trackedRouteId + "&time=12:00");
         assertEquals(400, missing.statusCode());
         assertTrue(missing.body().contains("not registered"));
     }
 
+    @Test
+    void editRejectsUnknownAndDuplicateTimes() throws Exception {
+        HttpResponse<String> missing =
+                patch(
+                        "{\"tracked_route_id\":"
+                                + trackedRouteId
+                                + ",\"from\":\"12:00\",\"to\":\"13:00\"}");
+        assertEquals(400, missing.statusCode());
+        assertTrue(missing.body().contains("not registered"));
+
+        HttpResponse<String> duplicate =
+                patch(
+                        "{\"tracked_route_id\":"
+                                + trackedRouteId
+                                + ",\"from\":\"10:00\",\"to\":\"16:00\"}");
+        assertEquals(400, duplicate.statusCode());
+        assertTrue(duplicate.body().contains("already registered"));
+    }
+
+    @Test
+    void twoTrackingsKeepIndependentTimes() throws Exception {
+        long other = register("GRU", "OPO", "2027-11-01", "2027-11-20");
+        assertEquals(
+                200, post("{\"tracked_route_id\":" + trackedRouteId + ",\"time\":\"12:30\"}").statusCode());
+        JsonNode first =
+                ApiJson.MAPPER.readTree(get("/v1/collect-times?tracked_route_id=" + trackedRouteId).body())
+                        .get("times");
+        JsonNode second =
+                ApiJson.MAPPER.readTree(get("/v1/collect-times?tracked_route_id=" + other).body())
+                        .get("times");
+        assertEquals(3, first.size());
+        assertEquals("12:30", first.get(1).asText());
+        assertEquals(2, second.size());
+        assertEquals("10:00", second.get(0).asText());
+        assertEquals("16:00", second.get(1).asText());
+    }
+
+    private long register(String origin, String destination, String from, String to) throws Exception {
+        HttpResponse<String> response =
+                postPath(
+                        "/v1/tracked-routes",
+                        """
+                        {"origin":"%s","destination":"%s","from_date":"%s","to_date":"%s"}
+                        """
+                                .formatted(origin, destination, from, to));
+        assertEquals(200, response.statusCode());
+        return ApiJson.MAPPER.readTree(response.body()).get("id").asLong();
+    }
+
     private HttpResponse<String> post(String json) throws Exception {
+        return postPath("/v1/collect-times", json);
+    }
+
+    private HttpResponse<String> postPath(String path, String json) throws Exception {
+        URI uri =
+                URI.create(
+                        "http://"
+                                + server.boundAddress().getHostString()
+                                + ":"
+                                + server.boundPort()
+                                + path);
+        HttpRequest request =
+                HttpRequest.newBuilder(uri)
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                        .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> patch(String json) throws Exception {
         URI uri =
                 URI.create(
                         "http://"
@@ -101,7 +197,7 @@ class CollectTimesApiTest {
         HttpRequest request =
                 HttpRequest.newBuilder(uri)
                         .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
+                        .method("PATCH", HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
                         .build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }

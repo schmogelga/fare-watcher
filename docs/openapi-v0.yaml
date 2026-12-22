@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4 + tracking delete + collect times). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4 + tracking delete + per-tracking collect times). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -413,17 +413,30 @@ paths:
   /v1/collect-times:
     get:
       operationId: getCollectTimes
-      summary: List shared Collect times
+      summary: List Collect times for one tracking
       description: |
-        Returns the America/Sao_Paulo Collect times used by every tracked route. When none
-        have been saved yet, the list is the defaults `10:00` and `16:00`. Times are `HH:mm`.
+        Returns the America/Sao_Paulo Collect times saved for one tracked route. A new
+        tracking starts with `10:00` and `16:00`. Times are `HH:mm`.
+      parameters:
+        - name: tracked_route_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
       responses:
         "200":
-          description: Shared Collect times in clock order
+          description: Collect times for that tracking in clock order
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CollectTimesResponse"
+        "400":
+          description: Missing tracked_route_id, or that tracking is not registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "405":
           description: Method not allowed
           content:
@@ -438,11 +451,10 @@ paths:
                 $ref: "#/components/schemas/Error"
     post:
       operationId: postCollectTime
-      summary: Add one shared Collect time
+      summary: Add one Collect time to a tracking
       description: |
-        Adds one `HH:mm` America/Sao_Paulo time. The first save writes the default 10:00 and
-        16:00 times, then applies the change. A duplicate time is rejected. The times stay
-        shared by every tracked route.
+        Adds one `HH:mm` America/Sao_Paulo time to one tracked route. A duplicate time on
+        the same tracking is rejected.
       requestBody:
         required: true
         content:
@@ -451,13 +463,50 @@ paths:
               $ref: "#/components/schemas/CollectTimeRequest"
       responses:
         "200":
-          description: Time added; body is the updated list
+          description: Time added; body is the updated list for that tracking
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CollectTimesResponse"
         "400":
-          description: Missing or invalid `HH:mm`, or the time is already registered
+          description: Missing or invalid `HH:mm`, unknown tracking, or the time is already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: patchCollectTime
+      summary: Edit one Collect time on a tracking
+      description: |
+        Changes one existing `HH:mm` America/Sao_Paulo time on one tracked route. A duplicate
+        time on the same tracking is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectTimeEditRequest"
+      responses:
+        "200":
+          description: Time edited; body is the updated list for that tracking
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectTimesResponse"
+        "400":
+          description: Missing or invalid `HH:mm`, unknown tracking, unknown time, or duplicate
           content:
             application/json:
               schema:
@@ -476,11 +525,17 @@ paths:
                 $ref: "#/components/schemas/Error"
     delete:
       operationId: deleteCollectTime
-      summary: Remove one shared Collect time
+      summary: Remove one Collect time from a tracking
       description: |
-        Removes one `HH:mm` America/Sao_Paulo time. At least one time stays. Removing a
-        default time before any save writes the defaults first, then removes that time.
+        Removes one `HH:mm` America/Sao_Paulo time from one tracked route. At least one time
+        stays.
       parameters:
+        - name: tracked_route_id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
         - name: time
           in: query
           required: true
@@ -489,13 +544,13 @@ paths:
             example: "16:00"
       responses:
         "200":
-          description: Time removed; body is the updated list
+          description: Time removed; body is the updated list for that tracking
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CollectTimesResponse"
         "400":
-          description: Missing or invalid `HH:mm`, unknown time, or last remaining time
+          description: Missing or invalid `HH:mm`, unknown tracking, unknown time, or last remaining time
           content:
             application/json:
               schema:
@@ -546,7 +601,8 @@ paths:
         Saves origin, destination, and the inclusive one-way departure window. The same
         origin-destination pair may be registered more than once with different windows.
         Origin and destination must be 3-letter IATA codes present in the airport catalog.
-        `from_date` must be on or before `to_date`. Pause and edit are not in this pass.
+        `from_date` must be on or before `to_date`. A new tracking starts with Collect times
+        `10:00` and `16:00` America/Sao_Paulo. Pause and window edit are not in this pass.
       requestBody:
         required: true
         content:
@@ -786,16 +842,37 @@ components:
           format: date
     CollectTimeRequest:
       type: object
-      required: [time]
+      required: [tracked_route_id, time]
       properties:
+        tracked_route_id:
+          type: integer
+          format: int64
         time:
           type: string
           description: America/Sao_Paulo clock time as HH:mm
           example: "12:30"
+    CollectTimeEditRequest:
+      type: object
+      required: [tracked_route_id, from, to]
+      properties:
+        tracked_route_id:
+          type: integer
+          format: int64
+        from:
+          type: string
+          description: Existing America/Sao_Paulo clock time as HH:mm
+          example: "10:00"
+        to:
+          type: string
+          description: Replacement America/Sao_Paulo clock time as HH:mm
+          example: "11:30"
     CollectTimesResponse:
       type: object
-      required: [timezone, times]
+      required: [tracked_route_id, timezone, times]
       properties:
+        tracked_route_id:
+          type: integer
+          format: int64
         timezone:
           type: string
           example: America/Sao_Paulo
