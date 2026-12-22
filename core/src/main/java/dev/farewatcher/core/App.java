@@ -158,7 +158,7 @@ public final class App {
                         quarantineDir,
                         CollectSettings.defaults().logFile());
         ApiConfig config = new ApiConfig(host, port, dbPath, collectSettings);
-        try (ApiServer server = ApiServer.start(config, openApiPath)) {
+        try (ApiServer server = ApiServer.startServing(config, openApiPath)) {
             System.out.printf(
                     "fare-watcher-core API listening on http://%s:%d (db=%s)%n",
                     server.boundAddress().getHostString(),
