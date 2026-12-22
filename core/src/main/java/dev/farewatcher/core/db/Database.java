@@ -9,7 +9,7 @@ import java.sql.Statement;
 
 /**
  * Opens SQLite and applies the fare-points schema, the airport catalog seed, tracked routes,
- * and Collect-run history.
+ * Collect-run history, and shared Collect times.
  */
 public final class Database {
 
@@ -38,6 +38,7 @@ public final class Database {
             statement.execute(Schema.TRACKED_ROUTES);
             statement.execute(Schema.COLLECT_RUNS);
             statement.execute(Schema.COLLECT_RUNS_ROUTE_INDEX);
+            statement.execute(Schema.COLLECT_TIMES);
         }
         AirportCatalog.seed(connection);
     }

@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4 + tracking delete). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2 + T4 + tracking delete + collect times). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -407,6 +407,108 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/collect-times:
+    get:
+      operationId: getCollectTimes
+      summary: List shared Collect times
+      description: |
+        Returns the America/Sao_Paulo Collect times used by every tracked route. When none
+        have been saved yet, the list is the defaults `10:00` and `16:00`. Times are `HH:mm`.
+      responses:
+        "200":
+          description: Shared Collect times in clock order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectTimesResponse"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: postCollectTime
+      summary: Add one shared Collect time
+      description: |
+        Adds one `HH:mm` America/Sao_Paulo time. The first save writes the default 10:00 and
+        16:00 times, then applies the change. A duplicate time is rejected. The times stay
+        shared by every tracked route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CollectTimeRequest"
+      responses:
+        "200":
+          description: Time added; body is the updated list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectTimesResponse"
+        "400":
+          description: Missing or invalid `HH:mm`, or the time is already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteCollectTime
+      summary: Remove one shared Collect time
+      description: |
+        Removes one `HH:mm` America/Sao_Paulo time. At least one time stays. Removing a
+        default time before any save writes the defaults first, then removes that time.
+      parameters:
+        - name: time
+          in: query
+          required: true
+          schema:
+            type: string
+            example: "16:00"
+      responses:
+        "200":
+          description: Time removed; body is the updated list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollectTimesResponse"
+        "400":
+          description: Missing or invalid `HH:mm`, unknown time, or last remaining time
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/tracked-routes:
     get:
       operationId: getTrackedRoutes
@@ -678,6 +780,26 @@ components:
         to_date:
           type: string
           format: date
+    CollectTimeRequest:
+      type: object
+      required: [time]
+      properties:
+        time:
+          type: string
+          description: America/Sao_Paulo clock time as HH:mm
+          example: "12:30"
+    CollectTimesResponse:
+      type: object
+      required: [timezone, times]
+      properties:
+        timezone:
+          type: string
+          example: America/Sao_Paulo
+        times:
+          type: array
+          items:
+            type: string
+            example: "10:00"
     TrackedRoute:
       type: object
       required: [id, origin, destination, from_date, to_date, created_at]

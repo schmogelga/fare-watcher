@@ -10,6 +10,12 @@ import {
 } from './api/collections'
 import { postCollect } from './api/collect'
 import {
+  deleteCollectTime,
+  fetchCollectTimes,
+  normalizeCollectTime,
+  postCollectTime,
+} from './api/collectTimes'
+import {
   fetchAllCollectRuns,
   fetchCollectRuns,
   fetchCollectRunsForWindow,
@@ -69,6 +75,18 @@ type ImportState =
   | { status: 'idle' }
   | { status: 'running' }
   | { status: 'success'; data: IncomingImportResponse }
+  | { status: 'error'; message: string }
+
+type CollectTimesState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; timezone: string; times: string[] }
+  | { status: 'error'; message: string }
+
+type CollectTimesMutationState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'success'; message: string }
   | { status: 'error'; message: string }
 
 type TrackedRoutesState =
@@ -216,6 +234,13 @@ function App() {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
   const [importState, setImportState] = useState<ImportState>({ status: 'idle' })
+  const [collectTimesState, setCollectTimesState] = useState<CollectTimesState>({
+    status: 'idle',
+  })
+  const [collectTimesMutation, setCollectTimesMutation] = useState<CollectTimesMutationState>({
+    status: 'idle',
+  })
+  const [newCollectTime, setNewCollectTime] = useState('12:00')
   const [trackedRoutesState, setTrackedRoutesState] = useState<TrackedRoutesState>({
     status: 'idle',
   })
@@ -438,10 +463,37 @@ function App() {
     collectState.status === 'running' ||
     importState.status === 'running' ||
     registerState.status === 'running' ||
-    deleteTrackingState.status === 'running'
+    deleteTrackingState.status === 'running' ||
+    collectTimesMutation.status === 'running'
   const canCollect = controlRouteKnown && controlWindowReady && !controlBusy
   const canImport = !controlBusy
   const canRegister = controlRouteKnown && controlWindowReady && !controlBusy
+
+  useEffect(() => {
+    if (tab !== 'control') {
+      return
+    }
+    let cancelled = false
+    setCollectTimesState({ status: 'loading' })
+    fetchCollectTimes()
+      .then((body) => {
+        if (!cancelled) {
+          setCollectTimesState({
+            status: 'ready',
+            timezone: body.timezone,
+            times: body.times,
+          })
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setCollectTimesState({ status: 'error', message: apiErrorMessage(caught) })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab])
 
   useEffect(() => {
     if (tab !== 'control') {
@@ -608,6 +660,36 @@ function App() {
       setTrackedRoutesReload((value) => value + 1)
     } catch (caught: unknown) {
       setDeleteTrackingState({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
+
+  async function runAddCollectTime() {
+    const time = normalizeCollectTime(newCollectTime)
+    if (!time) {
+      setCollectTimesMutation({ status: 'error', message: 'Enter a time as HH:mm.' })
+      return
+    }
+    setCollectTimesMutation({ status: 'running' })
+    try {
+      const body = await postCollectTime(time)
+      setCollectTimesState({ status: 'ready', timezone: body.timezone, times: body.times })
+      setCollectTimesMutation({ status: 'success', message: `Added ${time} ${body.timezone}.` })
+    } catch (caught: unknown) {
+      setCollectTimesMutation({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
+
+  async function runRemoveCollectTime(time: string) {
+    if (collectTimesState.status !== 'ready' || collectTimesState.times.length <= 1) {
+      return
+    }
+    setCollectTimesMutation({ status: 'running' })
+    try {
+      const body = await deleteCollectTime(time)
+      setCollectTimesState({ status: 'ready', timezone: body.timezone, times: body.times })
+      setCollectTimesMutation({ status: 'success', message: `Removed ${time} ${body.timezone}.` })
+    } catch (caught: unknown) {
+      setCollectTimesMutation({ status: 'error', message: apiErrorMessage(caught) })
     }
   }
 
@@ -867,11 +949,85 @@ function App() {
           </StatusMessage>
         ) : null}
 
+        <div className="controls collect-times">
+          <p className="hint" data-testid="collect-times-hint">
+            Collect times are shared by every tracked route. They use HH:mm in America/Sao_Paulo.
+            Until a time is saved, the defaults are 10:00 and 16:00. Add a time or remove one.
+            At least one time stays. A duplicate time is rejected.
+          </p>
+          {collectTimesState.status === 'loading' ? (
+            <StatusMessage kind="info" title="Loading Collect times">
+              Core is listing the shared Collect times.
+            </StatusMessage>
+          ) : null}
+          {collectTimesState.status === 'error' ? (
+            <StatusMessage kind="error" title="Could not load Collect times">
+              {collectTimesState.message}
+            </StatusMessage>
+          ) : null}
+          {collectTimesState.status === 'ready' ? (
+            <section className="collections-panel" data-testid="collect-times-list">
+              <h2>Collect times ({collectTimesState.timezone})</h2>
+              <ul className="collect-time-list">
+                {collectTimesState.times.map((time) => (
+                  <li key={time} className="collect-time-row">
+                    <span data-testid={`collect-time-${time}`}>{time}</span>
+                    <button
+                      type="button"
+                      className="danger"
+                      data-testid={`remove-collect-time-${time}`}
+                      disabled={
+                        controlBusy || collectTimesState.times.length <= 1
+                      }
+                      onClick={() => {
+                        void runRemoveCollectTime(time)
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="collect-time-add">
+                <label>
+                  Add Collect time
+                  <input
+                    type="time"
+                    data-testid="collect-time-input"
+                    value={newCollectTime}
+                    onChange={(event) => setNewCollectTime(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  data-testid="add-collect-time"
+                  disabled={controlBusy || newCollectTime.trim().length === 0}
+                  onClick={() => {
+                    void runAddCollectTime()
+                  }}
+                >
+                  {collectTimesMutation.status === 'running' ? 'Saving…' : 'Add time'}
+                </button>
+              </div>
+            </section>
+          ) : null}
+          {collectTimesMutation.status === 'success' ? (
+            <StatusMessage kind="info" title="Collect times updated">
+              {collectTimesMutation.message}
+            </StatusMessage>
+          ) : null}
+          {collectTimesMutation.status === 'error' ? (
+            <StatusMessage kind="error" title="Could not update Collect times">
+              {collectTimesMutation.message}
+            </StatusMessage>
+          ) : null}
+        </div>
+
         <div className="controls tracked-routes">
           <p className="hint" data-testid="tracked-routes-hint">
             Register the Control route and departure window for tracking. Core Collects each
-            registered route at 10:00 and 16:00 America/Sao_Paulo while serve is running. The
-            stored window stays on those dates. Delete tracking removes only that registration
+            registered route at every saved Collect time while serve is running. The stored
+            window stays on those dates. Delete tracking removes only that registration
             and stops future scheduled Collect. Collected fares and Collect runs stay.
           </p>
           <div className="actions">

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  defaultCollectTimes,
   emptyCollections,
   emptyCollectRuns,
   emptyHistory,
@@ -59,6 +60,24 @@ async function mockImport(
       contentType: 'application/json',
       body: JSON.stringify(body),
     })
+  })
+}
+
+async function mockCollectTimes(
+  page: Page,
+  body: unknown = defaultCollectTimes,
+  status = 200,
+) {
+  await page.route('**/api/v1/collect-times**', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+      return
+    }
+    await route.fallback()
   })
 }
 
@@ -199,6 +218,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await mockDepartures(page)
     await mockTrackedRoutes(page)
     await mockCollectRuns(page)
+    await mockCollectTimes(page)
   })
 
   test('C3 tabs and independent catalog typeahead', async ({ page }) => {
@@ -827,6 +847,69 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Results' }).click()
     await expect(page.getByTestId('fare-chart')).toBeVisible()
     expect(historyUrls.filter((url) => url.includes('/v1/fares/history'))).toHaveLength(1)
+  })
+
+  test('Control shows default Collect times, adds, removes, and rejects a duplicate', async ({
+    page,
+  }) => {
+    let times = ['10:00', '16:00']
+    await page.route('**/api/v1/collect-times**', async (route) => {
+      const method = route.request().method()
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+        })
+        return
+      }
+      if (method === 'POST') {
+        const payload = route.request().postDataJSON() as { time?: string }
+        const time = payload.time ?? ''
+        if (times.includes(time)) {
+          await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'time is already registered' }),
+          })
+          return
+        }
+        times = [...times, time].sort()
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+        })
+        return
+      }
+      if (method === 'DELETE') {
+        const url = new URL(route.request().url())
+        const time = url.searchParams.get('time') ?? ''
+        times = times.filter((value) => value !== time)
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+        })
+        return
+      }
+      await route.fallback()
+    })
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByTestId('collect-times-list')).toContainText('10:00')
+    await expect(page.getByTestId('collect-times-list')).toContainText('16:00')
+    await page.getByTestId('collect-time-input').fill('12:30')
+    await page.getByTestId('add-collect-time').click()
+    await expect(page.getByTestId('collect-times-list')).toContainText('12:30')
+    await page.getByTestId('remove-collect-time-12:30').click()
+    await expect(page.getByTestId('collect-time-12:30')).toHaveCount(0)
+    await page.getByTestId('collect-time-input').fill('10:00')
+    await page.getByTestId('add-collect-time').click()
+    await expect(page.getByText('Could not update Collect times')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('already registered')
+    await expect(page.getByTestId('collect-times-list')).toContainText('10:00')
+    await expect(page.getByTestId('collect-times-list')).toContainText('16:00')
   })
 
   test('T5 Control registers a tracked route and lists it', async ({ page }) => {

@@ -1,8 +1,8 @@
 package dev.farewatcher.core.db;
 
 /**
- * SQLite DDL for raw fare points (M2), the airport catalog (C1), tracked routes (T1), and
- * Collect runs with saved scraper logs (T3).
+ * SQLite DDL for raw fare points (M2), the airport catalog (C1), tracked routes (T1),
+ * Collect runs with saved scraper logs (T3), and shared Collect times.
  *
  * <p>Fare-points idempotent key: one observation per source/route/trip/collection
  * instant/departure. Re-import of the same logical snapshot therefore inserts zero new rows.
@@ -73,6 +73,16 @@ public final class Schema {
     public static final String COLLECT_RUNS_ROUTE_INDEX = """
             CREATE INDEX IF NOT EXISTS idx_collect_runs_route_window
               ON collect_runs (origin, destination, from_date, to_date, id)
+            """;
+
+    /**
+     * Shared America/Sao_Paulo Collect clock times. An empty table means the default
+     * 10:00 and 16:00 times still apply.
+     */
+    public static final String COLLECT_TIMES = """
+            CREATE TABLE IF NOT EXISTS collect_times (
+              time TEXT PRIMARY KEY
+            )
             """;
 
     private Schema() {}

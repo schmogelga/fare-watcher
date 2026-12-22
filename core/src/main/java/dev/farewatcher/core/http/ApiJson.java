@@ -13,6 +13,7 @@ import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
 import dev.farewatcher.core.db.CollectRun;
+import dev.farewatcher.core.db.CollectTimes;
 import dev.farewatcher.core.db.TrackedRoute;
 import dev.farewatcher.core.ingest.FareCollectionRow;
 import dev.farewatcher.core.ingest.FareCollectionSummary;
@@ -79,6 +80,13 @@ final class ApiJson {
         body.put(
                 "collections",
                 collections.stream().map(ApiJson::collection).toList());
+        return body;
+    }
+
+    static Map<String, Object> collectTimesResponse(List<String> times) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timezone", CollectTimes.ZONE.getId());
+        body.put("times", List.copyOf(times));
         return body;
     }
 
