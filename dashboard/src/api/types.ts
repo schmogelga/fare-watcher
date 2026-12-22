@@ -30,6 +30,12 @@ export type FareHistoryResponse = {
   best_buy_moments: BestBuyMoment[]
 }
 
+export type FareDeparturesResponse = {
+  origin: string
+  destination: string
+  departure_dates: string[]
+}
+
 export type Airport = {
   iata: string
   city: string

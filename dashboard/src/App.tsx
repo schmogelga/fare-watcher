@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
 import { fetchAirports } from './api/airports'
+import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
 import type { Airport, FareHistoryResponse } from './api/types'
-import { DepartureDatePicker } from './components/DepartureDatePicker'
+import { DateRangePicker } from './components/DateRangePicker'
 import { FareChart } from './components/FareChart'
 import { InsightsPanel } from './components/InsightsPanel'
 import { RouteForm } from './components/RouteForm'
 import { StatusMessage } from './components/StatusMessage'
+import {
+  datesInInclusiveRange,
+  isInvertedRange,
+  isValidInclusiveRange,
+  type DateRange,
+} from './dateRange'
 import './App.css'
 
 type LoadState =
@@ -18,6 +25,34 @@ type LoadState =
 
 type TabId = 'results' | 'control'
 
+const DEFAULT_RANGE: DateRange = {
+  start: '2027-09-10',
+  end: '2027-09-17',
+}
+
+function apiErrorMessage(caught: unknown): string {
+  if (caught instanceof FareApiError) {
+    return caught.status === 0
+      ? `Could not reach the Core API (${caught.message}). Is it running on localhost?`
+      : `API error (${caught.status}): ${caught.message}`
+  }
+  if (caught instanceof Error) {
+    return caught.message
+  }
+  return 'Unknown error'
+}
+
+function emptyHistory(origin: string, destination: string): FareHistoryResponse {
+  return {
+    origin,
+    destination,
+    departure_dates: [],
+    series: [],
+    cheapest_departure: null,
+    best_buy_moments: [],
+  }
+}
+
 function App() {
   const [tab, setTab] = useState<TabId>('results')
   const [airports, setAirports] = useState<Airport[]>([])
@@ -25,12 +60,10 @@ function App() {
 
   const [resultsOrigin, setResultsOrigin] = useState('POA')
   const [resultsDestination, setResultsDestination] = useState('LIS')
+  const [resultsRange, setResultsRange] = useState<DateRange>(DEFAULT_RANGE)
   const [controlOrigin, setControlOrigin] = useState('POA')
   const [controlDestination, setControlDestination] = useState('LIS')
-  const [departureDates, setDepartureDates] = useState<string[]>([
-    '2027-09-10',
-    '2027-09-17',
-  ])
+  const [controlRange, setControlRange] = useState<DateRange>(DEFAULT_RANGE)
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
 
   useEffect(() => {
@@ -46,15 +79,7 @@ function App() {
         if (cancelled) {
           return
         }
-        const message =
-          caught instanceof FareApiError
-            ? caught.status === 0
-              ? `Could not reach the Core API (${caught.message}). Is it running on localhost?`
-              : `API error (${caught.status}): ${caught.message}`
-            : caught instanceof Error
-              ? caught.message
-              : 'Unknown error'
-        setAirportsError(message)
+        setAirportsError(apiErrorMessage(caught))
       })
     return () => {
       cancelled = true
@@ -64,7 +89,7 @@ function App() {
   const canLoad =
     resultsOrigin.trim().length > 0 &&
     resultsDestination.trim().length > 0 &&
-    departureDates.length >= 2
+    isValidInclusiveRange(resultsRange)
 
   async function loadHistory() {
     if (!canLoad) {
@@ -72,6 +97,21 @@ function App() {
     }
     setLoadState({ status: 'loading' })
     try {
+      const inventory = await fetchFareDepartures({
+        origin: resultsOrigin,
+        destination: resultsDestination,
+      })
+      const departureDates = datesInInclusiveRange(inventory.departure_dates, resultsRange)
+      if (departureDates.length === 0) {
+        setLoadState({
+          status: 'empty',
+          data: emptyHistory(
+            resultsOrigin.trim().toUpperCase(),
+            resultsDestination.trim().toUpperCase(),
+          ),
+        })
+        return
+      }
       const data = await fetchFareHistory({
         origin: resultsOrigin,
         destination: resultsDestination,
@@ -83,18 +123,11 @@ function App() {
         setLoadState({ status: 'ready', data })
       }
     } catch (caught: unknown) {
-      let message = 'Unknown error'
-      if (caught instanceof FareApiError) {
-        message =
-          caught.status === 0
-            ? `Could not reach the Core API (${caught.message}). Is it running on localhost?`
-            : `API error (${caught.status}): ${caught.message}`
-      } else if (caught instanceof Error) {
-        message = caught.message
-      }
-      setLoadState({ status: 'error', message })
+      setLoadState({ status: 'error', message: apiErrorMessage(caught) })
     }
   }
+
+  const controlWindowReady = isValidInclusiveRange(controlRange)
 
   return (
     <div className="app-shell">
@@ -159,18 +192,19 @@ function App() {
             onDestinationChange={setResultsDestination}
             disabled={loadState.status === 'loading'}
           />
-          <DepartureDatePicker
-            dates={departureDates}
-            onChange={setDepartureDates}
+          <DateRangePicker
+            idPrefix="Results"
+            range={resultsRange}
+            onChange={setResultsRange}
             disabled={loadState.status === 'loading'}
           />
           <div className="actions">
             <button type="submit" disabled={!canLoad || loadState.status === 'loading'}>
               {loadState.status === 'loading' ? 'Loading…' : 'Load history'}
             </button>
-            {!canLoad ? (
+            {!canLoad && !isInvertedRange(resultsRange) ? (
               <p className="hint" data-testid="selection-hint">
-                Enter origin, destination, and at least two departure dates.
+                Enter origin, destination, and an inclusive departure window.
               </p>
             ) : null}
           </div>
@@ -178,7 +212,7 @@ function App() {
 
         {loadState.status === 'idle' ? (
           <StatusMessage kind="info" title="Ready when you are">
-            Choose a route and departure dates, then load history from the Core API.
+            Choose a route and a departure window, then load history from the Core API.
           </StatusMessage>
         ) : null}
 
@@ -221,17 +255,26 @@ function App() {
         aria-labelledby="tab-control"
         hidden={tab !== 'control'}
       >
-        <RouteForm
-          idPrefix="Control"
-          origin={controlOrigin}
-          destination={controlDestination}
-          airports={airports}
-          onOriginChange={setControlOrigin}
-          onDestinationChange={setControlDestination}
-        />
-        <p className="hint">
-          This collection route is independent of the Results query.
-        </p>
+        <div className="controls">
+          <RouteForm
+            idPrefix="Control"
+            origin={controlOrigin}
+            destination={controlDestination}
+            airports={airports}
+            onOriginChange={setControlOrigin}
+            onDestinationChange={setControlDestination}
+          />
+          <DateRangePicker
+            idPrefix="Control"
+            range={controlRange}
+            onChange={setControlRange}
+          />
+          <p className="hint" data-testid="collection-window">
+            {controlWindowReady
+              ? `Collection window: ${controlRange.start} → ${controlRange.end}. This collection route is independent of the Results query.`
+              : 'Set an inclusive departure window for collection. This collection route is independent of the Results query.'}
+          </p>
+        </div>
       </div>
     </div>
   )

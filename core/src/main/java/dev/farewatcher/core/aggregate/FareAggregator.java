@@ -138,6 +138,37 @@ public final class FareAggregator {
     }
 
     /**
+     * Distinct stored {@code departure_date} values for a route, ordered ascending.
+     *
+     * @return empty when the route has no fare points
+     */
+    public List<String> storedDepartureDates(String origin, String destination) throws SQLException {
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(destination, "destination");
+
+        String sql =
+                """
+                SELECT DISTINCT departure_date
+                FROM fare_points
+                WHERE origin = ?
+                  AND destination = ?
+                ORDER BY departure_date
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, origin);
+            statement.setString(2, destination);
+            try (ResultSet rs = statement.executeQuery()) {
+                List<String> dates = new ArrayList<>();
+                while (rs.next()) {
+                    dates.add(rs.getString("departure_date"));
+                }
+                return List.copyOf(dates);
+            }
+        }
+    }
+
+    /**
      * Best buy moment for one selected departure: UTC calendar day of the global min price.
      *
      * @return empty when no matching rows
