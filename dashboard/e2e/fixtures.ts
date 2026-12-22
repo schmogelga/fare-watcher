@@ -1,6 +1,7 @@
 import type {
   AirportsResponse,
   CollectImportedResponse,
+  FareCollectionsResponse,
   FareDeparturesResponse,
   FareHistoryResponse,
 } from '../src/api/types'
@@ -81,6 +82,37 @@ export const sampleHistory: FareHistoryResponse = {
       currency: 'BRL',
     },
   ],
+}
+
+export const sampleCollections: FareCollectionsResponse = {
+  collections: [
+    {
+      origin: 'OPO',
+      destination: 'GRU',
+      collected_at: '2026-12-12T09:00:00Z',
+      source: 'playwright-generic',
+      trip_type: 'one_way',
+      price_count: 2,
+      departure_dates: ['2027-09-10', '2027-10-01'],
+    },
+    {
+      origin: 'POA',
+      destination: 'LIS',
+      collected_at: '2026-12-11T12:00:00Z',
+      source: 'test-seed',
+      trip_type: 'one_way',
+      price_count: 3,
+      departure_dates: ['2027-09-10', '2027-09-17', '2027-10-01'],
+    },
+  ],
+}
+
+export const samplePoaLisCollections: FareCollectionsResponse = {
+  collections: [sampleCollections.collections[1]],
+}
+
+export const emptyCollections: FareCollectionsResponse = {
+  collections: [],
 }
 
 export const emptyHistory: FareHistoryResponse = {

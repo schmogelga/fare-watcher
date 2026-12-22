@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react'
 import { fetchAirports } from './api/airports'
+import { fetchCollections } from './api/collections'
 import { postCollect } from './api/collect'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
-import type { Airport, CollectImportedResponse, FareHistoryResponse } from './api/types'
+import type {
+  Airport,
+  CollectImportedResponse,
+  FareCollection,
+  FareHistoryResponse,
+} from './api/types'
 import { isKnownRoute } from './catalog'
+import { CollectionsTable } from './components/CollectionsTable'
 import { DateRangePicker } from './components/DateRangePicker'
 import { FareChart } from './components/FareChart'
 import { InsightsPanel } from './components/InsightsPanel'
@@ -31,7 +38,14 @@ type CollectState =
   | { status: 'success'; data: CollectImportedResponse }
   | { status: 'error'; message: string }
 
-type TabId = 'results' | 'control'
+type RecordsState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; collections: FareCollection[] }
+  | { status: 'error'; message: string }
+  | { status: 'empty' }
+
+type TabId = 'results' | 'control' | 'records'
 
 const DEFAULT_RANGE: DateRange = {
   start: '2027-09-10',
@@ -72,8 +86,11 @@ function App() {
   const [controlOrigin, setControlOrigin] = useState('POA')
   const [controlDestination, setControlDestination] = useState('LIS')
   const [controlRange, setControlRange] = useState<DateRange>(DEFAULT_RANGE)
+  const [recordsOrigin, setRecordsOrigin] = useState('')
+  const [recordsDestination, setRecordsDestination] = useState('')
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
+  const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
 
   useEffect(() => {
     let cancelled = false
@@ -136,6 +153,50 @@ function App() {
     }
   }
 
+  const recordsOriginSet = recordsOrigin.trim().length > 0
+  const recordsDestinationSet = recordsDestination.trim().length > 0
+  const recordsFilterComplete = recordsOriginSet && recordsDestinationSet
+  const recordsFilterEmpty = !recordsOriginSet && !recordsDestinationSet
+  const recordsFilterPartial = recordsOriginSet !== recordsDestinationSet
+
+  useEffect(() => {
+    if (tab !== 'records') {
+      return
+    }
+    if (recordsFilterPartial) {
+      return
+    }
+    let cancelled = false
+    setRecordsState({ status: 'loading' })
+    const query = recordsFilterComplete
+      ? { origin: recordsOrigin, destination: recordsDestination }
+      : {}
+    fetchCollections(query)
+      .then((collections) => {
+        if (cancelled) {
+          return
+        }
+        if (collections.length === 0) {
+          setRecordsState({ status: 'empty' })
+        } else {
+          setRecordsState({ status: 'ready', collections })
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setRecordsState({ status: 'error', message: apiErrorMessage(caught) })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, recordsOrigin, recordsDestination, recordsFilterComplete, recordsFilterPartial])
+
+  function clearRecordsFilter() {
+    setRecordsOrigin('')
+    setRecordsDestination('')
+  }
+
   const controlWindowReady = isValidInclusiveRange(controlRange)
   const controlRouteKnown = isKnownRoute(airports, controlOrigin, controlDestination)
   const canCollect =
@@ -191,6 +252,17 @@ function App() {
           onClick={() => setTab('control')}
         >
           Control
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-records"
+          aria-selected={tab === 'records'}
+          aria-controls="panel-records"
+          className={tab === 'records' ? 'tab active' : 'tab'}
+          onClick={() => setTab('records')}
+        >
+          Registros
         </button>
       </div>
 
@@ -344,6 +416,72 @@ function App() {
           <StatusMessage kind="error" title="Could not collect fares">
             {collectState.message}
           </StatusMessage>
+        ) : null}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-records"
+        aria-labelledby="tab-records"
+        hidden={tab !== 'records'}
+      >
+        <div className="controls">
+          <RouteForm
+            idPrefix="Registros"
+            origin={recordsOrigin}
+            destination={recordsDestination}
+            airports={airports}
+            onOriginChange={setRecordsOrigin}
+            onDestinationChange={setRecordsDestination}
+            disabled={recordsState.status === 'loading'}
+          />
+          <p className="hint" data-testid="records-filter-hint">
+            {recordsFilterEmpty
+              ? 'Showing every stored collection. Choose origin and destination to filter by route. This filter is independent of Results and Control.'
+              : recordsFilterPartial
+                ? 'Choose both origin and destination to filter by route, or clear the filter to list every collection.'
+                : `Filtering collections for ${recordsOrigin.trim().toUpperCase()} → ${recordsDestination.trim().toUpperCase()}. This filter is independent of Results and Control.`}
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              data-testid="clear-records-filter"
+              onClick={clearRecordsFilter}
+              disabled={recordsFilterEmpty || recordsState.status === 'loading'}
+            >
+              Clear filter
+            </button>
+          </div>
+        </div>
+
+        {recordsFilterPartial ? (
+          <StatusMessage kind="info" title="Route filter incomplete">
+            Select both origin and destination from the airport catalog, or clear the filter.
+          </StatusMessage>
+        ) : null}
+
+        {recordsState.status === 'loading' && !recordsFilterPartial ? (
+          <StatusMessage kind="info" title="Loading collections">
+            Reading stored fare collections from the Core API.
+          </StatusMessage>
+        ) : null}
+
+        {recordsState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not load collections">
+            {recordsState.message}
+          </StatusMessage>
+        ) : null}
+
+        {recordsState.status === 'empty' && !recordsFilterPartial ? (
+          <StatusMessage kind="empty" title="No stored collections">
+            {recordsFilterComplete
+              ? `The Core API returned no collections for ${recordsOrigin.trim().toUpperCase()} → ${recordsDestination.trim().toUpperCase()}.`
+              : 'The Core API returned no stored fare collections. Collect or import snapshots, then open this tab again.'}
+          </StatusMessage>
+        ) : null}
+
+        {recordsState.status === 'ready' && !recordsFilterPartial ? (
+          <CollectionsTable collections={recordsState.collections} />
         ) : null}
       </div>
     </div>

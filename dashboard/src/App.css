@@ -254,3 +254,28 @@ button:disabled {
   min-height: 320px;
   margin-top: 0.75rem;
 }
+
+.collections-panel h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  color: var(--text-h);
+}
+
+.collections-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.collections-table th,
+.collections-table td {
+  text-align: left;
+  padding: 0.55rem 0.45rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.collections-table th {
+  color: var(--text-h);
+  font-weight: 600;
+}

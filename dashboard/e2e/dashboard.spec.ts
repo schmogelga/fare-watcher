@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  emptyCollections,
   emptyHistory,
   sampleAirports,
   sampleCollect,
+  sampleCollections,
   sampleDepartures,
   sampleHistory,
+  samplePoaLisCollections,
 } from './fixtures'
 
 async function mockAirports(page: Page, body: unknown = sampleAirports, status = 200) {
@@ -51,6 +54,25 @@ async function mockHistory(page: Page, body: unknown, status = 200) {
       status,
       contentType: 'application/json',
       body: JSON.stringify(body),
+    })
+  })
+}
+
+async function mockCollections(
+  page: Page,
+  resolveBody: (url: URL) => unknown = () => sampleCollections,
+  status = 200,
+) {
+  await page.route('**/api/v1/collections**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/rows')) {
+      await route.fallback()
+      return
+    }
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(resolveBody(url)),
     })
   })
 }
@@ -258,5 +280,71 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Control' }).click()
     await expect(page.getByTestId('unknown-airport-hint')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
+  })
+
+  test('R4 Registros lists collections and filters independently', async ({ page }) => {
+    const collectionUrls: string[] = []
+    await mockCollections(page, (url) => {
+      collectionUrls.push(url.toString())
+      if (url.searchParams.get('origin') === 'POA' && url.searchParams.get('destination') === 'LIS') {
+        return samplePoaLisCollections
+      }
+      return sampleCollections
+    })
+    await page.goto('/')
+    await expect(page.getByRole('tab', { name: 'Results' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Control' })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Registros' })).toBeVisible()
+
+    await chooseAirport(page, 'Results origin airport', 'POA', 'POA — Porto Alegre')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+
+    const table = page.getByTestId('collections-table')
+    await expect(table).toBeVisible()
+    await expect(table).toContainText('OPO → GRU')
+    await expect(table).toContainText('2026-12-12T09:00:00Z')
+    await expect(table).toContainText('playwright-generic')
+    await expect(table).toContainText('2')
+    await expect(table).toContainText('2027-09-10, 2027-10-01')
+    await expect(table).toContainText('POA → LIS')
+    await expect(table).toContainText('2026-12-11T12:00:00Z')
+    await expect(table).toContainText('3')
+    await expect(page.getByRole('button', { name: /open/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /delete|clear this|clear all/i })).toHaveCount(0)
+
+    await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
+    await chooseAirport(page, 'Registros destination airport', 'Lisbon', 'LIS — Lisbon')
+    await expect(table).toContainText('POA → LIS')
+    await expect(table).not.toContainText('OPO → GRU')
+    expect(collectionUrls.some((url) => url.includes('origin=POA') && url.includes('destination=LIS'))).toBe(
+      true,
+    )
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.getByLabel('Results origin airport')).toHaveValue('POA — Porto Alegre')
+    await expect(page.getByLabel('Results destination airport')).toHaveValue('LIS — Lisbon')
+
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByLabel('Registros origin airport')).toHaveValue('POA — Porto Alegre')
+    await page.getByTestId('clear-records-filter').click()
+    await expect(table).toContainText('OPO → GRU')
+    await expect(table).toContainText('POA → LIS')
+    expect(collectionUrls.at(-1)).not.toContain('origin=')
+  })
+
+  test('R4 Registros empty and API error states', async ({ page }) => {
+    await mockCollections(page, () => emptyCollections)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByTestId('status-empty')).toBeVisible()
+    await expect(page.getByTestId('status-empty')).toContainText('No stored collections')
+    await expect(page.getByTestId('collections-table')).toHaveCount(0)
+
+    await mockCollections(page, () => ({ error: 'database error' }), 500)
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByTestId('status-error')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('Could not load collections')
+    await expect(page.getByTestId('status-error')).toContainText('database error')
   })
 })
