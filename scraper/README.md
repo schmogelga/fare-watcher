@@ -2,6 +2,8 @@
 
 Node CLI that emits **schema v1** fare snapshots from a local HTML fixture (no live network scrape in this MVP slice). Playwright remains a declared dependency for a future live connector (`M6.4`); the fixture path does not launch a browser.
 
+Core `serve` starts this CLI on `POST /v1/collect` (dashboard **Control** → **Collect fares**). Run `npm install` here before collect. Local path: [`../README.md`](../README.md#local-fixture-collect-dashboard).
+
 ## Quick start
 
 ```bash
@@ -51,7 +53,7 @@ See `fixtures/sample-results.html`.
 
 ## Scheduler hook (M6.5)
 
-Core imports **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it.
+For a cron/systemd collect that does not go through `serve`, Core can still import **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it. Stop `serve` first if it already has `data/fare-watcher.db` open.
 
 Helper script sketch (`scripts/scrape-and-import.sh`):
 
