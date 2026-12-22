@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import dev.farewatcher.core.aggregate.FareAggregator;
 import dev.farewatcher.core.db.Database;
+import dev.farewatcher.core.db.TrackedRouteRepository;
 import dev.farewatcher.core.ingest.FareCollectionQuery;
 import dev.farewatcher.core.ingest.FarePointRepository;
 
@@ -42,20 +43,42 @@ public final class ApiServer implements AutoCloseable {
     private final Connection connection;
     private final HttpServer httpServer;
     private final Path openApiPath;
+    private final TrackedCollectScheduler scheduler;
 
-    private ApiServer(ApiConfig config, Connection connection, HttpServer httpServer, Path openApiPath) {
+    private ApiServer(
+            ApiConfig config,
+            Connection connection,
+            HttpServer httpServer,
+            Path openApiPath,
+            TrackedCollectScheduler scheduler) {
         this.config = config;
         this.connection = connection;
         this.httpServer = httpServer;
         this.openApiPath = openApiPath;
+        this.scheduler = scheduler;
     }
 
     /**
      * Opens SQLite, binds the HTTP server, and starts accepting connections.
      *
+     * <p>HTTP tests use this entry so a wall-clock 10:00 or 16:00 America/Sao_Paulo slot cannot
+     * start Collect during CI. Production {@code serve} uses {@link #startServing}.
+     *
      * @param openApiPath path to the checked-in OpenAPI YAML (may be missing → 404 on that route)
      */
     public static ApiServer start(ApiConfig config, Path openApiPath) throws IOException {
+        return start(config, openApiPath, null);
+    }
+
+    /**
+     * Same as {@link #start}, and also Collects registered routes at 10:00 and 16:00
+     * America/Sao_Paulo while the process stays up.
+     */
+    public static ApiServer startServing(ApiConfig config, Path openApiPath) throws IOException {
+        return start(config, openApiPath, SystemScheduleClock.system());
+    }
+
+    static ApiServer start(ApiConfig config, Path openApiPath, ScheduleClock clock) throws IOException {
         Objects.requireNonNull(config, "config");
         Connection connection;
         try {
@@ -85,9 +108,8 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext("/v1/fares", new FaresDeleteHandler(farePoints));
         Object ingestLock = new Object();
         CollectSettings collectSettings = config.collectSettings();
-        httpServer.createContext(
-                "/v1/collect",
-                new CollectHandler(new CollectService(connection, collectSettings, ingestLock)));
+        CollectService collectService = new CollectService(connection, collectSettings, ingestLock);
+        httpServer.createContext("/v1/collect", new CollectHandler(collectService));
         httpServer.createContext(
                 "/v1/import",
                 new ImportHandler(new IncomingImportService(connection, collectSettings, ingestLock)));
@@ -108,7 +130,17 @@ public final class ApiServer implements AutoCloseable {
 
         httpServer.setExecutor(Executors.newCachedThreadPool());
         httpServer.start();
-        return new ApiServer(config, connection, httpServer, openApiPath);
+        TrackedCollectScheduler scheduler = null;
+        if (clock != null) {
+            scheduler =
+                    new TrackedCollectScheduler(
+                            collectService,
+                            new TrackedRouteRepository(connection),
+                            ingestLock,
+                            clock);
+            scheduler.start();
+        }
+        return new ApiServer(config, connection, httpServer, openApiPath, scheduler);
     }
 
     public ApiConfig config() {
@@ -130,6 +162,9 @@ public final class ApiServer implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
+        if (scheduler != null) {
+            scheduler.close();
+        }
         httpServer.stop(0);
         try {
             connection.close();
