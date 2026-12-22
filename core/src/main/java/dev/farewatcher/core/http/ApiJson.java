@@ -12,6 +12,7 @@ import dev.farewatcher.core.aggregate.BestBuyMoment;
 import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
+import dev.farewatcher.core.db.TrackedRoute;
 import dev.farewatcher.core.ingest.FareCollectionRow;
 import dev.farewatcher.core.ingest.FareCollectionSummary;
 import dev.farewatcher.core.ingest.IncomingImportResult;
@@ -77,6 +78,23 @@ final class ApiJson {
         body.put(
                 "collections",
                 collections.stream().map(ApiJson::collection).toList());
+        return body;
+    }
+
+    static Map<String, Object> trackedRoutesResponse(List<TrackedRoute> routes) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("tracked_routes", routes.stream().map(ApiJson::trackedRoute).toList());
+        return body;
+    }
+
+    static Map<String, Object> trackedRoute(TrackedRoute route) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", route.id());
+        body.put("origin", route.origin());
+        body.put("destination", route.destination());
+        body.put("from_date", route.fromDate());
+        body.put("to_date", route.toDate());
+        body.put("created_at", route.createdAt());
         return body;
     }
 
