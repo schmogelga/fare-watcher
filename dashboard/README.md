@@ -2,7 +2,7 @@
 
 Vite + React + TypeScript UI with three tabs:
 
-- **Results** — catalog route, inclusive departure window, **Load history**, Recharts lines, cheapest departure / best-buy highlights, empty and API error states.
+- **Results** — catalog route, inclusive departure window, **Load history**, Recharts lines, cheapest-departure highlight, departure-date colors from the loaded history, empty and API error states.
 - **Control** — independent catalog route and window, then **Collect fares** (`POST /v1/collect`). **Import incoming snapshots** (`POST /v1/import`) imports every JSON snapshot currently in the Core incoming folder and shows imported files, inserted rows, and quarantined files. An empty incoming folder is a success with zero files. After a successful collect or import, open Results, select that route and window, and load history.
 - **Registros** — stored fare collections from Core, optional catalog route filter, **Open** for one collection’s rows, and confirmed clears for one collection, one route, or all fare prices.
 
@@ -38,7 +38,7 @@ npm run test:all
 3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive one-way window.
 4. Click **Collect fares**. Core waits up to **180 seconds**. Wait for **Collection finished**, or read the error if the live collect failed. On failure, Control shows the Core error and the last scraper log lines.
 5. To import JSON snapshots already in the Core incoming folder, click **Import incoming snapshots**. Control shows imported files, inserted rows, and quarantined files. An empty folder is a success with zero files.
-6. Open **Results**, select the same route and window, click **Load history**.
+6. Open **Results**, select the same route and window, click **Load history**. After history loads, Results colors each departure date from that series: blue for up to 3 dates that contain the single lowest observed price, green for up to 5 dates with the lowest average prices, and red for up to 5 dates with the highest average prices. A date that qualifies for more than one color is blue first, then green, then red. Ties use the earliest departure date. Core still returns best-buy moments on the history API; the dashboard no longer shows that highlight.
 7. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
 8. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.
 

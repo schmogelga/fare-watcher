@@ -3,6 +3,8 @@ import {
   emptyCollections,
   emptyHistory,
   emptyIncomingImport,
+  rankedDepartures,
+  rankedHistory,
   sampleAirports,
   sampleCollect,
   sampleIncomingImport,
@@ -238,12 +240,34 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('fare-chart')).toBeVisible()
     await expect(page.getByTestId('cheapest-departure')).toContainText('2027-09-17')
     await expect(page.getByTestId('cheapest-departure')).toContainText('795')
-    await expect(page.getByTestId('best-buy-moments')).toContainText('2027-09-10')
-    await expect(page.getByTestId('best-buy-moments')).toContainText('2026-12-02')
+    await expect(page.getByTestId('best-buy-moments')).toHaveCount(0)
+    await expect(page.getByText('Best buy moment')).toHaveCount(0)
+    await expect(page.getByTestId('departure-date-2027-09-17')).toHaveAttribute('data-rank', 'blue')
+    await expect(page.getByTestId('departure-date-2027-09-10')).toHaveAttribute('data-rank', 'green')
 
     await page.getByRole('tab', { name: 'Control' }).click()
     await page.getByRole('tab', { name: 'Results' }).click()
     await expect(page.getByTestId('fare-chart')).toBeVisible()
+    await expect(page.getByTestId('departure-date-colors')).toBeVisible()
+  })
+
+  test('Results colors departure dates from loaded history', async ({ page }) => {
+    await mockDepartures(page, rankedDepartures)
+    await mockHistory(page, rankedHistory)
+    await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-09-07')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    await expect(page.getByTestId('best-buy-moments')).toHaveCount(0)
+    await expect(page.getByTestId('departure-date-2027-09-06')).toHaveAttribute('data-rank', 'blue')
+    await expect(page.getByTestId('departure-date-2027-09-02')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-01')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-03')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-05')).toHaveAttribute('data-rank', 'red')
+    await expect(page.getByTestId('departure-date-2027-09-04')).toHaveAttribute('data-rank', 'red')
   })
 
   test('M5.4 empty state when no stored dates fall in the window', async ({ page }) => {

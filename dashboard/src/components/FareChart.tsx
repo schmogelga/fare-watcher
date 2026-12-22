@@ -9,6 +9,10 @@ import {
   YAxis,
 } from 'recharts'
 import { colorForDeparture, seriesToChartRows } from '../api/chartData'
+import {
+  assignDepartureDateColors,
+  colorForRankedDeparture,
+} from '../api/departureDateColors'
 import type { SeriesPoint } from '../api/types'
 
 export type FareChartProps = {
@@ -18,6 +22,7 @@ export type FareChartProps = {
 
 export function FareChart({ series, departureDates }: FareChartProps) {
   const rows = seriesToChartRows(series, departureDates)
+  const ranks = assignDepartureDateColors(series, departureDates)
 
   if (rows.length === 0) {
     return null
@@ -45,7 +50,7 @@ export function FareChart({ series, departureDates }: FareChartProps) {
                 type="monotone"
                 dataKey={date}
                 name={date}
-                stroke={colorForDeparture(index)}
+                stroke={colorForRankedDeparture(date, ranks, colorForDeparture(index))}
                 strokeWidth={2}
                 dot={{ r: 3 }}
                 connectNulls

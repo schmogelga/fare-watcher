@@ -230,24 +230,51 @@ button:disabled {
   color: var(--text-h);
 }
 
-.insight-grid {
-  display: grid;
-  gap: 1rem;
-}
-
-@media (min-width: 720px) {
-  .insight-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.insight-grid ul {
+.insights p {
   margin: 0;
-  padding-left: 1.1rem;
 }
 
-.insight-grid p {
-  margin: 0;
+.departure-date-colors h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+  color: var(--text-h);
+}
+
+.departure-date-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.departure-date {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.departure-date.rank-blue {
+  border-color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.departure-date.rank-green {
+  border-color: #15803d;
+  background: #dcfce7;
+}
+
+.departure-date.rank-red {
+  border-color: #be123c;
+  background: #ffe4e6;
+}
+
+.departure-date .muted {
+  font-weight: 500;
 }
 
 .chart-wrap {

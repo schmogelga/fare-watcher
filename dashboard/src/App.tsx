@@ -25,6 +25,7 @@ import { ClearConfirm, type ClearSlice } from './components/ClearConfirm'
 import { CollectionRowsTable } from './components/CollectionRowsTable'
 import { CollectionsTable } from './components/CollectionsTable'
 import { DateRangePicker } from './components/DateRangePicker'
+import { DepartureDateColors } from './components/DepartureDateColors'
 import { FareChart } from './components/FareChart'
 import { InsightsPanel } from './components/InsightsPanel'
 import { RouteForm } from './components/RouteForm'
@@ -494,18 +495,16 @@ function App() {
               The Core API returned no series points for {loadState.data.origin} →{' '}
               {loadState.data.destination}. Import snapshots into Core, then try again.
             </StatusMessage>
-            <InsightsPanel
-              cheapest={loadState.data.cheapest_departure}
-              bestBuys={loadState.data.best_buy_moments}
-            />
+            <InsightsPanel cheapest={loadState.data.cheapest_departure} />
           </>
         ) : null}
 
         {loadState.status === 'ready' ? (
           <>
-            <InsightsPanel
-              cheapest={loadState.data.cheapest_departure}
-              bestBuys={loadState.data.best_buy_moments}
+            <InsightsPanel cheapest={loadState.data.cheapest_departure} />
+            <DepartureDateColors
+              series={loadState.data.series}
+              departureDates={loadState.data.departure_dates}
             />
             <FareChart
               series={loadState.data.series}

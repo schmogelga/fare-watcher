@@ -161,6 +161,66 @@ export const emptyPoaLisRows: FareCollectionRowsResponse = {
   rows: [],
 }
 
+const rankedDates = [
+  '2027-09-01',
+  '2027-09-02',
+  '2027-09-03',
+  '2027-09-04',
+  '2027-09-05',
+  '2027-09-06',
+  '2027-09-07',
+] as const
+
+const rankedAverages: Record<(typeof rankedDates)[number], number> = {
+  '2027-09-01': 30,
+  '2027-09-02': 20,
+  '2027-09-03': 40,
+  '2027-09-04': 70,
+  '2027-09-05': 60,
+  '2027-09-06': 10,
+  '2027-09-07': 50,
+}
+
+export const rankedDepartures: FareDeparturesResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: [...rankedDates],
+}
+
+export const rankedHistory: FareHistoryResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: [...rankedDates],
+  series: rankedDates.flatMap((date) => [
+    {
+      departure_date: date,
+      calendar_day: '2026-12-01',
+      min_price: rankedAverages[date],
+      currency: 'BRL',
+    },
+    {
+      departure_date: date,
+      calendar_day: '2026-12-02',
+      min_price: rankedAverages[date],
+      currency: 'BRL',
+    },
+  ]),
+  cheapest_departure: {
+    departure_date: '2027-09-06',
+    price: 10,
+    currency: 'BRL',
+    as_of_calendar_day: '2026-12-02',
+  },
+  best_buy_moments: [
+    {
+      departure_date: '2027-09-06',
+      calendar_day: '2026-12-01',
+      min_price: 10,
+      currency: 'BRL',
+    },
+  ],
+}
+
 export const emptyHistory: FareHistoryResponse = {
   origin: 'POA',
   destination: 'LIS',
