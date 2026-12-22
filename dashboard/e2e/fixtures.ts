@@ -1,4 +1,14 @@
-import type { FareHistoryResponse } from '../src/api/types'
+import type { AirportsResponse, FareHistoryResponse } from '../src/api/types'
+
+export const sampleAirports: AirportsResponse = {
+  airports: [
+    { iata: 'POA', city: 'Porto Alegre' },
+    { iata: 'GRU', city: 'Sao Paulo' },
+    { iata: 'LIS', city: 'Lisbon' },
+    { iata: 'OPO', city: 'Porto' },
+    { iata: 'FLN', city: 'Florianopolis' },
+  ],
+}
 
 export const sampleHistory: FareHistoryResponse = {
   origin: 'POA',

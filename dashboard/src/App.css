@@ -35,9 +35,66 @@
   color: var(--text);
 }
 
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tab {
+  background: transparent;
+  color: var(--text-h);
+  border: 1px solid var(--border);
+}
+
+.tab.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
 .controls {
   display: grid;
   gap: 1rem;
+}
+
+.airport-select {
+  position: relative;
+}
+
+.airport-options {
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 14rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 20px #12201c14;
+}
+
+.airport-options button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text-h);
+  font-weight: 500;
+  padding: 0.45rem 0.55rem;
+}
+
+.airport-options button:hover,
+.airport-options button[aria-selected='true'] {
+  background: var(--chip-bg);
+}
+
+.airport-empty {
+  padding: 0.45rem 0.55rem;
+  color: var(--text);
 }
 
 .panel {
