@@ -4,6 +4,7 @@ import {
   calendarPricesLoaded,
   parsePageCurrency,
 } from "./calendarParse.js";
+import { createScrapeLog } from "./scrapeLog.js";
 
 const SITE = "https://www.google.com/travel/flights?hl=en";
 const LIVE_TIMEOUT_MS = 20_000;
@@ -16,12 +17,22 @@ const PRICE_WAIT_MS = 20_000;
  * @returns {Promise<{ currency: string, rawFares: import('./fixtureParser.js').RawFare[] }>}
  */
 export async function collectLiveCalendar(config) {
+  const log = createScrapeLog(config);
+  let lastStep = "none";
+  const mark = (step) => {
+    log.step(step);
+    lastStep = step;
+  };
+
   if (!config.origin || !config.destination) {
-    throw new Error("Live collect requires origin and destination");
+    const err = new Error("Live collect requires origin and destination");
+    log.failure(lastStep, err.message);
+    throw err;
   }
 
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       locale: "en-US",
       viewport: { width: 1440, height: 1100 },
@@ -32,14 +43,29 @@ export async function collectLiveCalendar(config) {
     await page.goto(SITE, { waitUntil: "domcontentloaded" });
     await waitForSearchForm(page);
     await assertNotBlocked(page);
+    mark("opened the page");
 
     await selectOneWay(page);
+    mark("selected one-way");
+
     await chooseAirport(page, "from", config.origin);
     await chooseAirport(page, "to", config.destination);
+    mark("filled origin and destination");
+
     const calendar = await openDepartureCalendar(page);
+    mark("opened the calendar");
+
     await revealDate(page, calendar, config.fromDate);
     await selectDay(calendar, config.fromDate);
-    await waitForCalendarPrices(page, calendar);
+    mark("moved to the start date");
+
+    try {
+      await waitForCalendarPrices(page, calendar);
+      mark("prices appeared");
+    } catch (err) {
+      mark("prices did not appear");
+      throw err;
+    }
 
     const days = await readCalendarDays(calendar);
     await coverWindow(page, calendar, days, config);
@@ -66,9 +92,16 @@ export async function collectLiveCalendar(config) {
       throw new Error("Date calendar returned no prices for the requested window");
     }
 
+    log.success(rawFares.length, currency);
     return { currency, rawFares };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.failure(lastStep, message);
+    throw err;
   } finally {
-    await browser.close();
+    if (browser) {
+      await browser.close();
+    }
   }
 }
 

@@ -30,6 +30,7 @@ class CollectApiTest {
     private Path incomingDir;
     private Path processedDir;
     private Path quarantineDir;
+    private Path logFile;
     private ApiServer server;
     private HttpClient client;
 
@@ -39,6 +40,7 @@ class CollectApiTest {
         incomingDir = tempDir.resolve("incoming");
         processedDir = tempDir.resolve("processed");
         quarantineDir = tempDir.resolve("quarantine");
+        logFile = tempDir.resolve("logs").resolve("scraper.log");
         Files.createDirectories(incomingDir);
         startServer(stub("stub-scraper.sh"), Path.of("/bin/bash"));
         client = HttpClient.newHttpClient();
@@ -161,7 +163,28 @@ class CollectApiTest {
         assertTrue(argv.contains("--from-date\n2027-09-10"));
         assertTrue(argv.contains("--to-date\n2027-09-17"));
         assertTrue(argv.contains("--out-dir\n" + incomingDir.toAbsolutePath()));
+        assertTrue(argv.contains("--log-file\n" + logFile.toAbsolutePath()));
         assertTrue(!argv.contains("--fixture"));
+    }
+
+    @Test
+    void collectFailureIncludesLastScrapeLogLines() throws Exception {
+        server.close();
+        startServer(stub("stub-scraper-fail-log.sh"), Path.of("/bin/bash"));
+
+        HttpResponse<String> response = postCollect("POA", "LIS", "2027-09-10", "2027-09-17");
+        assertEquals(502, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        String error = body.get("error").asText();
+        assertTrue(error.contains("Scraper process failed (exit 1): Scrape failed: Date calendar prices did not load"));
+        assertTrue(error.contains("Last scraper log:"));
+        assertTrue(error.contains("POA-LIS 2027-09-10 2027-09-17 opened the page"));
+        assertTrue(error.contains("prices did not appear"));
+        assertTrue(error.contains("last completed step: prices did not appear"));
+        assertTrue(error.contains("error: Date calendar prices did not load"));
+        assertTrue(!error.contains("<html>"));
+        assertTrue(!error.toLowerCase().contains("cookie"));
+        assertTrue(Files.isRegularFile(logFile));
     }
 
     @Test
@@ -200,7 +223,7 @@ class CollectApiTest {
 
     private void startServer(Path scraper, Path node) throws Exception {
         CollectSettings settings =
-                new CollectSettings(node, scraper, incomingDir, processedDir, quarantineDir);
+                new CollectSettings(node, scraper, incomingDir, processedDir, quarantineDir, logFile);
         ApiConfig config = new ApiConfig(ApiConfig.DEFAULT_HOST, 0, dbPath, settings);
         server = ApiServer.start(config, locateOpenApi());
     }

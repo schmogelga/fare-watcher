@@ -5,7 +5,8 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Paths used by {@code POST /v1/collect}: Node, scraper CLI, and snapshot directories.
+ * Paths used by {@code POST /v1/collect}: Node, scraper CLI, snapshot directories, and the
+ * live scraper step log.
  */
 public final class CollectSettings {
 
@@ -14,6 +15,7 @@ public final class CollectSettings {
     private final Path incomingDir;
     private final Path processedDir;
     private final Path quarantineDir;
+    private final Path logFile;
 
     public CollectSettings(
             Path nodeExecutable,
@@ -21,11 +23,28 @@ public final class CollectSettings {
             Path incomingDir,
             Path processedDir,
             Path quarantineDir) {
+        this(
+                nodeExecutable,
+                scraperScript,
+                incomingDir,
+                processedDir,
+                quarantineDir,
+                defaultLogFile());
+    }
+
+    public CollectSettings(
+            Path nodeExecutable,
+            Path scraperScript,
+            Path incomingDir,
+            Path processedDir,
+            Path quarantineDir,
+            Path logFile) {
         this.nodeExecutable = Objects.requireNonNull(nodeExecutable, "nodeExecutable");
         this.scraperScript = Objects.requireNonNull(scraperScript, "scraperScript");
         this.incomingDir = Objects.requireNonNull(incomingDir, "incomingDir");
         this.processedDir = Objects.requireNonNull(processedDir, "processedDir");
         this.quarantineDir = Objects.requireNonNull(quarantineDir, "quarantineDir");
+        this.logFile = Objects.requireNonNull(logFile, "logFile");
     }
 
     /** Repo-relative defaults whether Core is started from {@code core/} or the repo root. */
@@ -39,7 +58,12 @@ public final class CollectSettings {
                         Path.of("../data/snapshots/processed"), Path.of("data/snapshots/processed")),
                 firstExisting(
                         Path.of("../data/snapshots/quarantine"),
-                        Path.of("data/snapshots/quarantine")));
+                        Path.of("data/snapshots/quarantine")),
+                defaultLogFile());
+    }
+
+    static Path defaultLogFile() {
+        return firstExisting(Path.of("../data/logs/scraper.log"), Path.of("data/logs/scraper.log"));
     }
 
     public Path nodeExecutable() {
@@ -60,6 +84,10 @@ public final class CollectSettings {
 
     public Path quarantineDir() {
         return quarantineDir;
+    }
+
+    public Path logFile() {
+        return logFile;
     }
 
     private static Path firstExisting(Path preferred, Path fallback) {

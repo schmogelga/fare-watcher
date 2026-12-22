@@ -50,8 +50,8 @@ Listens on `http://127.0.0.1:8080` by default. Health: `GET /health`. OpenAPI: `
 2. Reads the snapshot path the scraper prints.
 3. Imports on the same SQLite connection `serve` already holds.
 
-Core waits up to **180 seconds** for the scraper process. A timeout returns `504` with `Scraper process timed out after 180 seconds`. `200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing.
+Core waits up to **180 seconds** for the scraper process. A timeout returns `504` with `Scraper process timed out after 180 seconds`. `200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing. A scraper failure returns `502`. When `data/logs/scraper.log` has step lines, Core appends the last log lines to that Collect error so Control can show them.
 
-Collect starts the CLI with origin, destination, dates, and `--out-dir`. Omitting `--fixture` selects the live Google Flights date-calendar path. Pass `--fixture` on the CLI (or start `serve` with `--node /bin/bash --scraper src/test/resources/collect/fixture-cli-scraper.sh` from `core/`) for offline collect. A live collect can fail if the site does not show calendar prices.
+Collect starts the CLI with origin, destination, dates, `--out-dir`, and `--log-file`. Omitting `--fixture` selects the live Google Flights date-calendar path. Pass `--fixture` on the CLI (or start `serve` with `--node /bin/bash --scraper src/test/resources/collect/fixture-cli-scraper.sh` from `core/`) for offline collect. A live collect can fail if the site does not show calendar prices.
 
 Dashboard collect + history: [`../README.md`](../README.md#local-live-collect-dashboard). Offline fixture path: [`../README.md`](../README.md#local-fixture-path-offline). HTTP contract: [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml).

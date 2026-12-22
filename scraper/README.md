@@ -55,6 +55,7 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 - There is no paid fare API.
 - Snapshot schema v1 is unchanged.
 - A live collect can fail if the site does not show calendar prices. Failure exits non-zero and does not write a success snapshot.
+- A live collect writes one short line per step to stderr and to `data/logs/scraper.log` (override with `--log-file`): opened the page, selected one-way, filled origin and destination, opened the calendar, moved to the start date, and whether prices appeared. Each live collect replaces that log file with the current run. Success also logs how many days were kept and the page currency. Failure logs the last completed step and the error text. Lines contain only route, dates, step, and error. Fixture collect and stubbed live samples stay quieter.
 - Automated tests stay on fixtures and stubbed samples. They do not hit the live site.
 
 ## CLI
@@ -70,6 +71,7 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 | `--source` | no | Snapshot `source` id (default `playwright-generic`) |
 | `--currency` | no | Fixture root currency (default `BRL`). Live runs record the page currency |
 | `--collected-at` | no | Override ISO-8601 instant (tests / reproducible dry-runs) |
+| `--log-file` | no | Live step log path (default `../data/logs/scraper.log`) |
 
 Producer rules: at most one fare per `departure_date` (minimum price); rows outside the date window are dropped; live dates with no calendar price are omitted.
 

@@ -301,6 +301,31 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('status-error')).toContainText('Scraper path not found')
   })
 
+  test('C6 collect failure shows the last scraper log lines', async ({ page }) => {
+    await mockCollect(
+      page,
+      {
+        error:
+          'Scraper process failed (exit 1): Scrape failed: Date calendar prices did not load\nLast scraper log:\nPOA-LIS 2027-09-10 2027-09-17 opened the page\nPOA-LIS 2027-09-10 2027-09-17 last completed step: prices did not appear\nPOA-LIS 2027-09-10 2027-09-17 error: Date calendar prices did not load',
+      },
+      502,
+    )
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'Collect fares' }).click()
+
+    await expect(page.getByText('Could not collect fares')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('API error (502)')
+    await expect(page.getByTestId('status-error')).toContainText('Last scraper log:')
+    await expect(page.getByTestId('status-error')).toContainText('opened the page')
+    await expect(page.getByTestId('status-error')).toContainText(
+      'last completed step: prices did not appear',
+    )
+    await expect(page.getByTestId('status-error')).toContainText(
+      'Date calendar prices did not load',
+    )
+  })
+
   test('C6 collect is blocked for inverted range, unknown airports, and in-flight runs', async ({
     page,
   }) => {
