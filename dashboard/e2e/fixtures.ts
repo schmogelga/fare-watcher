@@ -305,7 +305,7 @@ export const mixedColorHistory: FareHistoryResponse = {
   series: [
     { departure_date: '2027-09-01', calendar_day: '2026-12-01', min_price: 80, currency: 'BRL' },
     { departure_date: '2027-09-02', calendar_day: '2026-12-01', min_price: 80, currency: 'BRL' },
-    { departure_date: '2027-09-03', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
+    { departure_date: '2027-09-03', calendar_day: '2026-12-01', min_price: 200, currency: 'BRL' },
     { departure_date: '2027-09-04', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
     { departure_date: '2027-09-05', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
     { departure_date: '2027-09-06', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
