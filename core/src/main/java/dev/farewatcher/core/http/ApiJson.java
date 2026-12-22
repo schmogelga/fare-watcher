@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.farewatcher.core.aggregate.BestBuyMoment;
 import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
+import dev.farewatcher.core.db.AirportCatalog;
 
 /**
  * Jackson helpers and response maps for the Core HTTP API.
@@ -39,6 +40,22 @@ final class ApiJson {
         body.put("series", series.stream().map(ApiJson::seriesPoint).toList());
         body.put("cheapest_departure", cheapest.map(ApiJson::cheapest).orElse(null));
         body.put("best_buy_moments", bestBuys.stream().map(ApiJson::bestBuy).toList());
+        return body;
+    }
+
+    static Map<String, Object> airportsResponse(List<AirportCatalog.Airport> airports) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(
+                "airports",
+                airports.stream()
+                        .map(
+                                airport -> {
+                                    Map<String, Object> row = new LinkedHashMap<>();
+                                    row.put("iata", airport.iata());
+                                    row.put("city", airport.city());
+                                    return row;
+                                })
+                        .toList());
         return body;
     }
 

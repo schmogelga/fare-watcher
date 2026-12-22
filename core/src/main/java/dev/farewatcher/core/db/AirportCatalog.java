@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -43,6 +45,37 @@ public final class AirportCatalog {
         } catch (IOException e) {
             throw new IllegalStateException("Unable to read airport seed: " + SEED_RESOURCE, e);
         }
+    }
+
+    /**
+     * Lists catalog rows ordered by IATA. When {@code query} is non-blank, keeps rows whose
+     * IATA or city contains the query, case-insensitively.
+     */
+    public static List<Airport> list(Connection connection, String query) throws SQLException {
+        Objects.requireNonNull(connection, "connection");
+        String needle = query == null ? "" : query.trim();
+        String sql =
+                needle.isEmpty()
+                        ? "SELECT iata, city FROM airports ORDER BY iata"
+                        : """
+                          SELECT iata, city FROM airports
+                          WHERE LOWER(iata) LIKE ? OR LOWER(city) LIKE ?
+                          ORDER BY iata
+                          """;
+        List<Airport> airports = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            if (!needle.isEmpty()) {
+                String pattern = "%" + needle.toLowerCase(Locale.ROOT) + "%";
+                statement.setString(1, pattern);
+                statement.setString(2, pattern);
+            }
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    airports.add(new Airport(rs.getString("iata"), rs.getString("city")));
+                }
+            }
+        }
+        return List.copyOf(airports);
     }
 
     /**
