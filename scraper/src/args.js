@@ -5,6 +5,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultLogFile } from "./scrapeLog.js";
+import { DEFAULT_PRICE_WAIT_MS, priceWaitMsForAttempt } from "./priceWait.js";
 
 const DEFAULT_SOURCE = "playwright-generic";
 const DEFAULT_CURRENCY = "BRL";
@@ -25,6 +26,8 @@ const SCRAPER_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..
  * @property {string} tripType
  * @property {string | null} collectedAt ISO-8601 instant override (tests)
  * @property {string} logFile live-collect step log path
+ * @property {number} attempt Collect attempt number (1, 2, or 3). Default 1.
+ * @property {number} priceWaitMs milliseconds to wait for calendar prices on this attempt
  */
 
 /**
@@ -69,6 +72,9 @@ export function parseArgs(argv) {
     throw new Error("--from-date must be on or before --to-date");
   }
 
+  const attempt = parseAttempt(flags.attempt);
+  const priceWaitMs = flags.fixture ? DEFAULT_PRICE_WAIT_MS : priceWaitMsForAttempt(attempt);
+
   return {
     config: {
       origin,
@@ -83,8 +89,21 @@ export function parseArgs(argv) {
       tripType: flags["trip-type"] ?? DEFAULT_TRIP_TYPE,
       collectedAt: flags["collected-at"] ?? null,
       logFile: flags["log-file"] ?? defaultLogFile(),
+      attempt,
+      priceWaitMs,
     },
   };
+}
+
+function parseAttempt(value) {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return 1;
+  }
+  const text = String(value).trim();
+  if (!/^[123]$/.test(text)) {
+    throw new Error("--attempt must be 1, 2, or 3");
+  }
+  return Number(text);
 }
 
 function normalizeAirport(code) {
@@ -134,6 +153,7 @@ Options:
   --trip-type <type>      Trip type (default: one_way)
   --collected-at <iso>    Override collected_at instant (tests / dry-run)
   --log-file <path>       Live step log (default: data/logs/scraper.log)
+  --attempt <1|2|3>       Collect attempt (default: 1). Later attempts wait longer for calendar prices
   -h, --help              Show this help and exit
   -V, --version           Print version and exit
 

@@ -63,7 +63,8 @@ public final class ApiServer implements AutoCloseable {
     /**
      * Opens SQLite, binds the HTTP server, and starts accepting connections.
      *
-     * <p>HTTP tests use this entry so a wall-clock Collect time cannot start Collect during CI.
+     * <p>HTTP tests use this entry so a wall-clock Collect time cannot start Collect during CI
+     * and Collect retries do not sleep the real 20-second and 60-second waits.
      * Production {@code serve} uses {@link #startServing}.
      *
      * @param openApiPath path to the checked-in OpenAPI YAML (may be missing → 404 on that route)
@@ -77,11 +78,25 @@ public final class ApiServer implements AutoCloseable {
      * Collect times (default 10:00 and 16:00 America/Sao_Paulo) while the process stays up.
      */
     public static ApiServer startServing(ApiConfig config, Path openApiPath) throws IOException {
-        return start(config, openApiPath, SystemScheduleClock.system());
+        return start(
+                config,
+                openApiPath,
+                SystemScheduleClock.system(),
+                ThreadCollectRetryWaiter.INSTANCE);
     }
 
     static ApiServer start(ApiConfig config, Path openApiPath, ScheduleClock clock) throws IOException {
+        return start(config, openApiPath, clock, ImmediateCollectRetryWaiter.INSTANCE);
+    }
+
+    static ApiServer start(
+            ApiConfig config,
+            Path openApiPath,
+            ScheduleClock clock,
+            CollectRetryWaiter retryWaiter)
+            throws IOException {
         Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(retryWaiter, "retryWaiter");
         Connection connection;
         try {
             connection = Database.open(config.dbPath());
@@ -110,7 +125,8 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext("/v1/fares", new FaresDeleteHandler(farePoints));
         Object ingestLock = new Object();
         CollectSettings collectSettings = config.collectSettings();
-        CollectService collectService = new CollectService(connection, collectSettings, ingestLock);
+        CollectService collectService =
+                new CollectService(connection, collectSettings, ingestLock, retryWaiter);
         httpServer.createContext("/v1/collect", new CollectHandler(collectService));
         httpServer.createContext(
                 "/v1/import",

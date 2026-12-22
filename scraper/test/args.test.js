@@ -44,6 +44,58 @@ describe("parseArgs", () => {
     assert.equal(config.origin, "POA");
     assert.equal(config.destination, "LIS");
     assert.match(config.logFile.replaceAll("\\", "/"), /data\/logs\/scraper\.log$/);
+    assert.equal(config.attempt, 1);
+    assert.equal(config.priceWaitMs, 20_000);
+  });
+
+  it("maps later --attempt values to longer calendar-price waits", () => {
+    const second = parseArgs([
+      "--origin",
+      "POA",
+      "--destination",
+      "LIS",
+      "--from-date",
+      "2027-09-01",
+      "--to-date",
+      "2027-10-31",
+      "--attempt",
+      "2",
+    ]).config;
+    const third = parseArgs([
+      "--origin",
+      "POA",
+      "--destination",
+      "LIS",
+      "--from-date",
+      "2027-09-01",
+      "--to-date",
+      "2027-10-31",
+      "--attempt",
+      "3",
+    ]).config;
+    assert.equal(second.attempt, 2);
+    assert.equal(second.priceWaitMs, 40_000);
+    assert.equal(third.attempt, 3);
+    assert.equal(third.priceWaitMs, 60_000);
+  });
+
+  it("rejects an attempt outside 1, 2, or 3", () => {
+    assert.throws(
+      () =>
+        parseArgs([
+          "--origin",
+          "POA",
+          "--destination",
+          "LIS",
+          "--from-date",
+          "2027-09-01",
+          "--to-date",
+          "2027-10-31",
+          "--attempt",
+          "4",
+        ]),
+      /--attempt must be 1, 2, or 3/,
+    );
   });
 
   it("accepts --log-file for the live step log", () => {

@@ -164,6 +164,7 @@ class CollectApiTest {
         assertTrue(argv.contains("--to-date\n2027-09-17"));
         assertTrue(argv.contains("--out-dir\n" + incomingDir.toAbsolutePath()));
         assertTrue(argv.contains("--log-file\n" + logFile.toAbsolutePath()));
+        assertTrue(argv.contains("--attempt\n1"));
         assertTrue(!argv.contains("--fixture"));
     }
 

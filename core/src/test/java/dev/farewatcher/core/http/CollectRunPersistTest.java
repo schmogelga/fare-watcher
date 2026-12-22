@@ -126,7 +126,8 @@ class CollectRunPersistTest {
         assertEquals(200, postCollect("POA", "LIS", "2027-09-10", "2027-09-17").statusCode());
         List<CollectRun> runs = loadRuns("POA", "LIS", "2027-09-10", "2027-09-17");
         assertEquals(1, runs.size());
-        assertEquals("", runs.get(0).scraperLog());
+        assertTrue(runs.get(0).scraperLog().contains("Collect attempt 1 of 3"));
+        assertTrue(runs.get(0).scraperLog().contains("Scraper calendar-price wait: 20 seconds"));
         assertEquals(CollectRunRepository.STATUS_IMPORTED, runs.get(0).status());
     }
 

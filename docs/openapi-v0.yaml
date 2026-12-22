@@ -322,12 +322,15 @@ paths:
       summary: Start the scraper CLI, then import the snapshot on the serve database
       description: |
         Starts the scraper CLI as a separate process with origin, destination, the inclusive
-        date window, `--out-dir`, and `--log-file`, then imports the snapshot file on the serve
-        database. Core waits up to **180 seconds** for that process. A timeout returns **504**.
-        Omitting `--fixture` on the CLI selects the live calendar path. Pass `--fixture` for
-        offline collect. A live collect writes short step lines to `data/logs/scraper.log`.
-        On scraper failure or timeout, Core includes the last log lines in the error so Control
-        can show them.
+        date window, `--out-dir`, `--log-file`, and `--attempt`, then imports the snapshot file
+        on the serve database. Core waits up to **180 seconds** for that process. A timeout
+        returns **504**. If the scraper fails, Core retries the same Collect up to **3 attempts**,
+        waiting **20 seconds** before the second attempt and **60 seconds** before the third.
+        Attempt 1 keeps a **20 second** calendar-price wait; attempt 2 uses **40 seconds** and
+        attempt 3 uses **60 seconds**. A successful snapshot import ends the retries. Omitting
+        `--fixture` on the CLI selects the live calendar path. Pass `--fixture` for offline
+        collect. A live collect writes short step lines to `data/logs/scraper.log`. On scraper
+        failure or timeout, Core includes the last log lines in the error so Control can show them.
       requestBody:
         required: true
         content:
@@ -677,8 +680,9 @@ paths:
       operationId: getCollectRuns
       summary: List Collect runs, including after tracking is deleted
       description: |
-        Returns Collect runs newest first. Each run includes the saved scraper log. An empty log
-        is the empty string. Manual Collect fares and later scheduled Collects both appear.
+        Returns Collect runs newest first. Each run includes the saved scraper log, including
+        every Collect attempt. An empty log is the empty string. Manual Collect fares and later
+        scheduled Collects both appear.
         Incoming-folder imports that were not Collect runs stay out.
         Pass `tracked_route_id` to list runs for one registered route. An unknown
         `tracked_route_id` or a registered route with no runs returns HTTP 200 with an empty
