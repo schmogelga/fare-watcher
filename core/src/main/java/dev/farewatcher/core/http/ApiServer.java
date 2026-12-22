@@ -30,6 +30,7 @@ import dev.farewatcher.core.ingest.FarePointRepository;
  *   <li>{@code DELETE /v1/collections} — delete one snapshot identity
  *   <li>{@code DELETE /v1/fares} — delete one route's prices, or all fare prices
  *   <li>{@code POST /v1/collect} — start scraper CLI, then import the snapshot
+ *   <li>{@code POST /v1/import} — import every JSON snapshot currently in incoming/
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
  */
@@ -80,8 +81,14 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext("/v1/collections", new CollectionsHandler(collections, farePoints));
         httpServer.createContext("/v1/collections/rows", new CollectionRowsHandler(collections));
         httpServer.createContext("/v1/fares", new FaresDeleteHandler(farePoints));
+        Object ingestLock = new Object();
+        CollectSettings collectSettings = config.collectSettings();
         httpServer.createContext(
-                "/v1/collect", new CollectHandler(new CollectService(connection, config.collectSettings())));
+                "/v1/collect",
+                new CollectHandler(new CollectService(connection, collectSettings, ingestLock)));
+        httpServer.createContext(
+                "/v1/import",
+                new ImportHandler(new IncomingImportService(connection, collectSettings, ingestLock)));
         httpServer.createContext("/openapi.yaml", exchange -> {
             if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
                 HttpResponses.methodNotAllowed(exchange);

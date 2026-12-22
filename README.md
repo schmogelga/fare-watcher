@@ -72,6 +72,7 @@ Then in the browser:
 
 1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
 2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed. On failure, Control shows the Core error and the last lines from `data/logs/scraper.log`.
+   To import JSON snapshots already sitting in `data/snapshots/incoming/`, click **Import incoming snapshots**. Core imports every JSON file in that folder on the `serve` connection: valid files move to `processed/`, invalid files move to `quarantine/`, and re-import stays idempotent. Control then shows how many files imported, how many rows were inserted, and how many files were quarantined. An empty incoming folder is a success with zero files.
 3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
 4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
 5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
@@ -90,7 +91,7 @@ node bin/cli.js \
   --from-date 2027-09-10 --to-date 2027-09-12
 ```
 
-On success the CLI prints `Wrote snapshot (N fares): <path>`. Import that file with Core (stop `serve` first if it already has the same `--db` open):
+On success the CLI prints `Wrote snapshot (N fares): <path>`. If `serve` is running, import every JSON file in the incoming folder from Control with **Import incoming snapshots**, or with `POST /v1/import`. To import one file with the CLI, stop `serve` first if it already has the same `--db` open:
 
 ```bash
 cd core
@@ -99,7 +100,7 @@ cd core
 
 Then start `serve` and the dashboard, and load **Results** for the same route and window. **Collect fares** already imports the snapshot on the `serve` connection.
 
-`serve` keeps the SQLite file open. Stop it before running a separate `import` against the same `--db`.
+`serve` keeps the SQLite file open. Stop it before running a separate CLI `import` against the same `--db`. Dashboard **Import incoming snapshots** and `POST /v1/import` use the connection `serve` already holds.
 
 Package details: [`core/README.md`](./core/README.md), [`dashboard/README.md`](./dashboard/README.md), [`scraper/README.md`](./scraper/README.md).
 
@@ -164,16 +165,17 @@ cd core
 # DELETE http://127.0.0.1:8080/v1/fares?origin=POA&destination=LIS
 # DELETE http://127.0.0.1:8080/v1/fares
 # POST http://127.0.0.1:8080/v1/collect
+# POST http://127.0.0.1:8080/v1/import
 # GET http://127.0.0.1:8080/openapi.yaml
 ```
 
 Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth). Core waits up to **180 seconds** for collect.
 
-Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, collect, stored collections and their rows, fare-price deletes, checked-in OpenAPI.
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, collect, incoming snapshot import, stored collections and their rows, fare-price deletes, checked-in OpenAPI.
 
 ### Dashboard (`dashboard/`)
 
-Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest departure / best-buy highlights, empty and API error states), **Control** (same selectors, then **Collect fares**), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
+Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest departure / best-buy highlights, empty and API error states), **Control** (same selectors, then **Collect fares**, plus **Import incoming snapshots**), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
 
 ```bash
 cd dashboard

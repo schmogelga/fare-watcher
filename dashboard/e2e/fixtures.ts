@@ -1,6 +1,7 @@
 import type {
   AirportsResponse,
   CollectImportedResponse,
+  IncomingImportResponse,
   FareCollectionRowsResponse,
   FareCollectionsResponse,
   FareDeparturesResponse,
@@ -15,6 +16,20 @@ export const sampleCollect: CollectImportedResponse = {
   to_date: '2027-09-17',
   inserted_rows: 2,
   snapshot: 'processed/playwright-generic_POA-LIS.json',
+}
+
+export const sampleIncomingImport: IncomingImportResponse = {
+  status: 'imported',
+  imported_files: 2,
+  inserted_rows: 5,
+  quarantined_files: 1,
+}
+
+export const emptyIncomingImport: IncomingImportResponse = {
+  status: 'imported',
+  imported_files: 0,
+  inserted_rows: 0,
+  quarantined_files: 0,
 }
 
 export const sampleDepartures: FareDeparturesResponse = {

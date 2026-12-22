@@ -42,11 +42,16 @@ final class CollectService {
 
     private final Connection connection;
     private final CollectSettings settings;
-    private final Object lock = new Object();
+    private final Object lock;
 
     CollectService(Connection connection, CollectSettings settings) {
+        this(connection, settings, new Object());
+    }
+
+    CollectService(Connection connection, CollectSettings settings, Object lock) {
         this.connection = Objects.requireNonNull(connection, "connection");
         this.settings = Objects.requireNonNull(settings, "settings");
+        this.lock = Objects.requireNonNull(lock, "lock");
     }
 
     CollectOutcome collect(String origin, String destination, String fromDate, String toDate)

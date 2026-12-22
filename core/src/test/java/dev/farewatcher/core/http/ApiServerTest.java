@@ -173,6 +173,7 @@ class ApiServerTest {
         assertTrue(yaml.contains("/v1/fares/departures"));
         assertTrue(yaml.contains("/v1/airports"));
         assertTrue(yaml.contains("/v1/collect"));
+        assertTrue(yaml.contains("/v1/import"));
         assertTrue(yaml.contains("/v1/collections"));
         assertTrue(yaml.contains("/v1/collections/rows"));
         assertTrue(yaml.contains("/v1/fares"));
@@ -188,6 +189,7 @@ class ApiServerTest {
         assertTrue(response.body().contains("operationId: getAirports"));
         assertTrue(response.body().contains("operationId: getFareDepartures"));
         assertTrue(response.body().contains("operationId: postCollect"));
+        assertTrue(response.body().contains("operationId: postImport"));
         assertTrue(response.body().contains("operationId: getCollections"));
         assertTrue(response.body().contains("operationId: getCollectionRows"));
         assertTrue(response.body().contains("operationId: deleteCollection"));

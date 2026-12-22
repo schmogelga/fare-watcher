@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   emptyCollections,
   emptyHistory,
+  emptyIncomingImport,
   sampleAirports,
   sampleCollect,
+  sampleIncomingImport,
   sampleCollections,
   sampleDepartures,
   sampleHistory,
@@ -25,6 +27,24 @@ async function mockAirports(page: Page, body: unknown = sampleAirports, status =
 
 async function mockDepartures(page: Page, body: unknown = sampleDepartures, status = 200) {
   await page.route('**/api/v1/fares/departures**', async (route) => {
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    })
+  })
+}
+
+async function mockImport(
+  page: Page,
+  body: unknown = sampleIncomingImport,
+  status = 200,
+  delayMs = 0,
+) {
+  await page.route('**/api/v1/import**', async (route) => {
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -352,6 +372,59 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Control' }).click()
     await expect(page.getByTestId('unknown-airport-hint')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
+  })
+
+  test('Control imports every incoming snapshot and shows the counts', async ({ page }) => {
+    await mockImport(page, sampleIncomingImport, 200, 400)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByRole('button', { name: 'Import incoming snapshots' })).toBeEnabled()
+
+    await page.getByRole('button', { name: 'Import incoming snapshots' }).click()
+    await expect(page.getByRole('button', { name: 'Importing…' })).toBeDisabled()
+    await expect(page.getByText('Importing incoming snapshots')).toBeVisible()
+
+    await expect(page.getByText('Import finished')).toBeVisible()
+    await expect(page.getByText('Imported 2 snapshot file(s)')).toBeVisible()
+    await expect(page.getByText('inserted 5 new fare row(s)')).toBeVisible()
+    await expect(page.getByText('quarantined 1 file(s)')).toBeVisible()
+  })
+
+  test('Control treats an empty incoming folder as success with zero files', async ({ page }) => {
+    await mockImport(page, emptyIncomingImport)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'Import incoming snapshots' }).click()
+
+    await expect(page.getByText('Incoming folder is empty')).toBeVisible()
+    await expect(page.getByText('Imported 0 snapshot file(s)')).toBeVisible()
+    await expect(page.getByText('inserted 0 new fare row(s)')).toBeVisible()
+    await expect(page.getByText('quarantined 0 file(s)')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toHaveCount(0)
+  })
+
+  test('Control incoming import failure is shown on the Control tab', async ({ page }) => {
+    await mockImport(page, { error: 'import failed: incoming unreadable' }, 500)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'Import incoming snapshots' }).click()
+
+    await expect(page.getByText('Could not import incoming snapshots')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('API error (500)')
+    await expect(page.getByTestId('status-error')).toContainText('incoming unreadable')
+  })
+
+  test('Control import stays available when collect is blocked by an unknown route', async ({
+    page,
+  }) => {
+    await mockAirports(page, { airports: [{ iata: 'OPO', city: 'Porto' }] })
+    await mockImport(page, emptyIncomingImport)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Import incoming snapshots' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Import incoming snapshots' }).click()
+    await expect(page.getByText('Incoming folder is empty')).toBeVisible()
   })
 
   test('R4 Registros lists collections and filters independently', async ({ page }) => {

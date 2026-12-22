@@ -17,7 +17,7 @@ Run commands from this `core/` directory. Gradle `run` uses `core/` as the proce
 ./gradlew run   # version banner
 ```
 
-Import one snapshot (stop `serve` first if it already has the same database open):
+Import one snapshot with the CLI (stop `serve` first if it already has the same database open). While `serve` is running, `POST /v1/import` imports every JSON snapshot currently in the incoming folder on that same connection:
 
 ```bash
 ./gradlew run --args='import ../docs/fixtures/snapshot-v1-valid.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
@@ -53,5 +53,9 @@ Listens on `http://127.0.0.1:8080` by default. Health: `GET /health`. OpenAPI: `
 Core waits up to **180 seconds** for the scraper process. A timeout returns `504` with `Scraper process timed out after 180 seconds`. `200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing. A scraper failure returns `502`. When `data/logs/scraper.log` has step lines, Core appends the last log lines to that Collect error so Control can show them.
 
 Collect starts the CLI with origin, destination, dates, `--out-dir`, and `--log-file`. Omitting `--fixture` selects the live Google Flights date-calendar path. Pass `--fixture` on the CLI (or start `serve` with `--node /bin/bash --scraper src/test/resources/collect/fixture-cli-scraper.sh` from `core/`) for offline collect. A live collect can fail if the site does not show calendar prices.
+
+## Incoming import
+
+`POST /v1/import` imports every JSON snapshot currently in `--incoming` on the `serve` SQLite connection. It uses the same rules as CLI `import`: valid files move to `--processed`, invalid files move to `--quarantine`, and re-import stays idempotent. Existing files in processed or quarantine stay in place. An empty incoming folder returns `200` with `imported_files`, `inserted_rows`, and `quarantined_files` all `0`.
 
 Dashboard collect + history: [`../README.md`](../README.md#local-live-collect-dashboard). Offline fixture path: [`../README.md`](../README.md#local-fixture-path-offline). HTTP contract: [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml).

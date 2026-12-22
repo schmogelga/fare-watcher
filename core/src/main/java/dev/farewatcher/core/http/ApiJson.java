@@ -14,6 +14,7 @@ import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
 import dev.farewatcher.core.ingest.FareCollectionRow;
 import dev.farewatcher.core.ingest.FareCollectionSummary;
+import dev.farewatcher.core.ingest.IncomingImportResult;
 
 /**
  * Jackson helpers and response maps for the Core HTTP API.
@@ -117,6 +118,15 @@ final class ApiJson {
         body.put("to_date", outcome.toDate());
         body.put("snapshot", outcome.importResult().destinationFile().toString());
         body.put("errors", outcome.importResult().errors());
+        return body;
+    }
+
+    static Map<String, Object> incomingImported(IncomingImportResult result) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "imported");
+        body.put("imported_files", result.importedFiles());
+        body.put("inserted_rows", result.insertedRows());
+        body.put("quarantined_files", result.quarantinedFiles());
         return body;
     }
 
