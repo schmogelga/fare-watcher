@@ -50,7 +50,12 @@ Then in the browser:
 
 1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). The default departure window is `2027-09-10` → `2027-09-17`, which includes fixture dates `2027-09-10` and `2027-09-17`.
 2. Click **Collect fares**. The button shows **Collecting…**, then **Collection finished** with the number of imported rows.
-3. Open **Results**. Select the same route and window if they are not already set (the two tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
+3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
+4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
+5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
+6. To remove stored prices, use **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Each action opens an in-page confirm that names the slice. **Cancel** leaves Core unchanged. **Confirm** deletes that slice and reloads the list. **Clear this route** stays disabled until the Registros filter has both origin and destination. After a successful clear, Results reloads when the deleted route is the one currently shown on the chart; if that route has no remaining prices, Results shows the empty history state.
+
+Clearing removes `fare_points` rows only. The airport catalog stays, so Results and Control can still choose airports. Snapshot files in `data/snapshots/incoming/`, `processed/`, and `quarantine/` stay in place. A later `import` of a processed snapshot can insert those prices again.
 
 Collect stays disabled until both airports are in the catalog and the start date is on or before the end date. The fixture prices do not depend on the route: any catalog pair in that window imports the same sample fares.
 
@@ -85,17 +90,22 @@ cd core
 # GET http://127.0.0.1:8080/v1/airports
 # GET http://127.0.0.1:8080/v1/fares/departures?origin=POA&destination=LIS
 # GET http://127.0.0.1:8080/v1/fares/history?origin=POA&destination=LIS&departure_date=2027-09-10
+# GET http://127.0.0.1:8080/v1/collections
+# GET http://127.0.0.1:8080/v1/collections/rows?source=playwright-generic&origin=POA&destination=LIS&trip_type=one_way&collected_at=2026-12-15T14:30:00Z
+# DELETE http://127.0.0.1:8080/v1/collections?source=playwright-generic&origin=POA&destination=LIS&trip_type=one_way&collected_at=2026-12-15T14:30:00Z
+# DELETE http://127.0.0.1:8080/v1/fares?origin=POA&destination=LIS
+# DELETE http://127.0.0.1:8080/v1/fares
 # POST http://127.0.0.1:8080/v1/collect
 # GET http://127.0.0.1:8080/openapi.yaml
 ```
 
 Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth).
 
-Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, fixture collect, checked-in OpenAPI.
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, fixture collect, stored collections and their rows, fare-price deletes, checked-in OpenAPI.
 
 ### Dashboard (`dashboard/`)
 
-Two tabs: **Results** (route + inclusive departure window, Recharts history, cheapest departure / best-buy highlights, empty and API error states) and **Control** (same selectors, then **Collect fares**). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
+Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest departure / best-buy highlights, empty and API error states), **Control** (same selectors, then **Collect fares**), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
 
 ```bash
 cd dashboard
