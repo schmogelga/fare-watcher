@@ -202,4 +202,10 @@ class FareAggregatorTest {
     void bestBuyMomentEmptyWhenNoData() throws Exception {
         assertTrue(aggregator.bestBuyMoment(ORIGIN, DEST, "2099-01-01").isEmpty());
     }
+
+    @Test
+    void storedDepartureDatesAreDistinctAndOrdered() throws Exception {
+        assertEquals(List.of(DEP_A, DEP_B, DEP_C), aggregator.storedDepartureDates(ORIGIN, DEST));
+        assertTrue(aggregator.storedDepartureDates("XXX", DEST).isEmpty());
+    }
 }

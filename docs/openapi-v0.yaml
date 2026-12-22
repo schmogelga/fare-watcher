@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -73,6 +73,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FareHistoryResponse"
+        "400":
+          description: Missing required query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/fares/departures:
+    get:
+      operationId: getFareDepartures
+      summary: Distinct stored departure dates for a route
+      parameters:
+        - name: origin
+          in: query
+          required: true
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: true
+          schema:
+            type: string
+            example: LIS
+      responses:
+        "200":
+          description: Stored departure dates for the route, ordered ascending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareDeparturesResponse"
         "400":
           description: Missing required query parameters
           content:
@@ -181,6 +217,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Airport"
+    FareDeparturesResponse:
+      type: object
+      required: [origin, destination, departure_dates]
+      properties:
+        origin:
+          type: string
+        destination:
+          type: string
+        departure_dates:
+          type: array
+          items:
+            type: string
+            format: date
     FareHistoryResponse:
       type: object
       required:

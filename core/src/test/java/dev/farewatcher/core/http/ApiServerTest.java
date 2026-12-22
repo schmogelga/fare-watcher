@@ -170,6 +170,7 @@ class ApiServerTest {
         String yaml = Files.readString(openApiPath, StandardCharsets.UTF_8);
         assertTrue(yaml.contains("/health"));
         assertTrue(yaml.contains("/v1/fares/history"));
+        assertTrue(yaml.contains("/v1/fares/departures"));
         assertTrue(yaml.contains("/v1/airports"));
         assertTrue(yaml.contains("cheapest_departure"));
         assertTrue(yaml.contains("best_buy_moments"));
@@ -180,6 +181,36 @@ class ApiServerTest {
         assertTrue(response.body().contains("operationId: getFareHistory"));
         assertTrue(response.body().contains("operationId: getHealth"));
         assertTrue(response.body().contains("operationId: getAirports"));
+        assertTrue(response.body().contains("operationId: getFareDepartures"));
+    }
+
+    @Test
+    void departuresReturnsDistinctStoredDatesForRoute() throws Exception {
+        HttpResponse<String> response =
+                get("/v1/fares/departures?origin=" + enc("poa") + "&destination=" + enc("lis"));
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals(ORIGIN, body.get("origin").asText());
+        assertEquals(DEST, body.get("destination").asText());
+        JsonNode dates = body.get("departure_dates");
+        assertEquals(3, dates.size());
+        assertEquals(DEP_A, dates.get(0).asText());
+        assertEquals(DEP_B, dates.get(1).asText());
+        assertEquals(DEP_C, dates.get(2).asText());
+    }
+
+    @Test
+    void departuresEmptyWhenRouteHasNoRows() throws Exception {
+        HttpResponse<String> response = get("/v1/fares/departures?origin=XXX&destination=YYY");
+        assertEquals(200, response.statusCode());
+        JsonNode body = ApiJson.MAPPER.readTree(response.body());
+        assertEquals(0, body.get("departure_dates").size());
+    }
+
+    @Test
+    void departuresRequiresRoute() throws Exception {
+        assertEquals(400, get("/v1/fares/departures").statusCode());
+        assertEquals(400, get("/v1/fares/departures?origin=POA").statusCode());
     }
 
     @Test

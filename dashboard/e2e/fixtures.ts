@@ -1,4 +1,10 @@
-import type { AirportsResponse, FareHistoryResponse } from '../src/api/types'
+import type { AirportsResponse, FareDeparturesResponse, FareHistoryResponse } from '../src/api/types'
+
+export const sampleDepartures: FareDeparturesResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: ['2027-09-10', '2027-09-17', '2027-10-01'],
+}
 
 export const sampleAirports: AirportsResponse = {
   airports: [

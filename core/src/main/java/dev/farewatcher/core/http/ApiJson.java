@@ -43,6 +43,15 @@ final class ApiJson {
         return body;
     }
 
+    static Map<String, Object> departuresResponse(
+            String origin, String destination, List<String> departureDates) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("origin", origin);
+        body.put("destination", destination);
+        body.put("departure_dates", List.copyOf(departureDates));
+        return body;
+    }
+
     static Map<String, Object> airportsResponse(List<AirportCatalog.Airport> airports) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(

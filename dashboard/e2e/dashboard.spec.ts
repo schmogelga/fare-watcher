@@ -1,8 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
-import { emptyHistory, sampleAirports, sampleHistory } from './fixtures'
+import { emptyHistory, sampleAirports, sampleDepartures, sampleHistory } from './fixtures'
 
 async function mockAirports(page: Page, body: unknown = sampleAirports, status = 200) {
   await page.route('**/api/v1/airports**', async (route) => {
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    })
+  })
+}
+
+async function mockDepartures(page: Page, body: unknown = sampleDepartures, status = 200) {
+  await page.route('**/api/v1/fares/departures**', async (route) => {
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -29,9 +39,10 @@ async function chooseAirport(page: Page, fieldLabel: string, query: string, opti
   await expect(input).toHaveValue(optionName)
 }
 
-test.describe('Fare Watcher dashboard (M5 + C3)', () => {
+test.describe('Fare Watcher dashboard (M5 + C3 + C4)', () => {
   test.beforeEach(async ({ page }) => {
     await mockAirports(page)
+    await mockDepartures(page)
   })
 
   test('C3 tabs and independent catalog typeahead', async ({ page }) => {
@@ -56,21 +67,54 @@ test.describe('Fare Watcher dashboard (M5 + C3)', () => {
     await expect(page.getByLabel('Control destination airport')).toHaveValue('GRU — Sao Paulo')
   })
 
-  test('M5.1 route + multi-date selection enables load', async ({ page }) => {
+  test('C4 inclusive range picker on both tabs', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByText('Fare Watcher')).toBeVisible()
-
-    await page.getByRole('button', { name: 'Remove 2027-09-10' }).click()
-    await expect(page.getByTestId('selection-hint')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Load history' })).toBeDisabled()
-
-    await page.getByLabel('Departure date to add').fill('2027-09-10')
-    await page.getByRole('button', { name: 'Add' }).click()
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
     await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
 
-    await chooseAirport(page, 'Results origin airport', 'POA', 'POA — Porto Alegre')
-    await chooseAirport(page, 'Results destination airport', 'LIS', 'LIS — Lisbon')
-    await expect(page.getByLabel('Selected departure dates').getByRole('listitem')).toHaveCount(2)
+    await page.getByLabel('Results departure window start').fill('2027-09-20')
+    await expect(page.getByTestId('results-range-error')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Load history' })).toBeDisabled()
+
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
+    await expect(page.getByTestId('results-range-error')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
+
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByLabel('Control departure window start').fill('2027-10-01')
+    await page.getByLabel('Control departure window end').fill('2027-10-31')
+    await expect(page.getByTestId('collection-window')).toContainText('2027-10-01 → 2027-10-31')
+
+    await page.getByLabel('Control departure window start').fill('2027-11-01')
+    await expect(page.getByTestId('control-range-error')).toBeVisible()
+    await expect(page.getByTestId('collection-window')).toContainText(
+      'Set an inclusive departure window for collection',
+    )
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
+  })
+
+  test('C4 results load uses stored dates inside the window', async ({ page }) => {
+    const historyUrls: string[] = []
+    await page.route('**/api/v1/fares/history**', async (route) => {
+      historyUrls.push(route.request().url())
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(sampleHistory),
+      })
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    expect(historyUrls).toHaveLength(1)
+    expect(historyUrls[0]).toContain('departure_date=2027-09-10')
+    expect(historyUrls[0]).toContain('departure_date=2027-09-17')
+    expect(historyUrls[0]).not.toContain('departure_date=2027-10-01')
   })
 
   test('M5.2–M5.3 chart and highlights from mocked API', async ({ page }) => {
@@ -87,6 +131,16 @@ test.describe('Fare Watcher dashboard (M5 + C3)', () => {
     await page.getByRole('tab', { name: 'Control' }).click()
     await page.getByRole('tab', { name: 'Results' }).click()
     await expect(page.getByTestId('fare-chart')).toBeVisible()
+  })
+
+  test('M5.4 empty state when no stored dates fall in the window', async ({ page }) => {
+    await mockDepartures(page, { origin: 'POA', destination: 'LIS', departure_dates: [] })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('status-empty')).toBeVisible()
+    await expect(page.getByTestId('status-empty')).toContainText('No fare history')
+    await expect(page.getByTestId('fare-chart')).toHaveCount(0)
   })
 
   test('M5.4 empty state when API returns no series', async ({ page }) => {
@@ -110,7 +164,7 @@ test.describe('Fare Watcher dashboard (M5 + C3)', () => {
   })
 
   test('M5.4 network / unreachable API', async ({ page }) => {
-    await page.route('**/api/v1/fares/history**', async (route) => {
+    await page.route('**/api/v1/fares/departures**', async (route) => {
       await route.abort('connectionfailed')
     })
     await page.goto('/')

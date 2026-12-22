@@ -123,24 +123,16 @@
   color: var(--text);
 }
 
-.field.grow {
-  flex: 1;
-}
-
 .route-form,
-.date-add-row {
+.date-range-row {
   display: grid;
   gap: 0.75rem;
 }
 
 @media (min-width: 640px) {
-  .route-form {
+  .route-form,
+  .date-range-row {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .date-add-row {
-    grid-template-columns: 1fr auto;
-    align-items: end;
   }
 }
 
@@ -171,24 +163,6 @@ input:focus-visible {
   color: var(--text);
 }
 
-.date-list {
-  list-style: none;
-  margin: 0.85rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.45rem;
-}
-
-.date-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: 8px;
-  background: var(--chip-bg);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -211,20 +185,6 @@ button {
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-button.secondary {
-  background: transparent;
-  color: var(--text-h);
-  border: 1px solid var(--border);
-}
-
-button.linkish {
-  background: transparent;
-  color: var(--accent);
-  padding: 0.2rem 0.35rem;
-  font-weight: 500;
-  font-size: 0.9rem;
 }
 
 .status {
