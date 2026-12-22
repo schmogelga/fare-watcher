@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   assignDepartureDateColors,
   chartLineColor,
+  chartLineDot,
+  chartLineZIndex,
+  CRITERIA_CHART_LINE_Z_INDEX,
   DEFAULT_CHART_LINE_COLOR,
+  DEFAULT_CHART_LINE_Z_INDEX,
   DEPARTURE_RANK_COLORS,
   departureDateStats,
 } from './departureDateColors'
@@ -236,5 +240,40 @@ describe('chartLineColor', () => {
     const ranks = assignDepartureDateColors(series, ['2027-09-10', '2027-09-17'])
     expect(chartLineColor('2027-09-10', ranks)).toBe(DEPARTURE_RANK_COLORS.blue)
     expect(chartLineColor('2027-09-17', ranks)).toBe('#d0d0d0')
+  })
+})
+
+describe('chartLineZIndex', () => {
+  it('draws criteria lines in front of leftover gray lines', () => {
+    const series = [
+      point('2027-09-10', '2026-12-01', 700),
+      point('2027-09-17', '2026-12-01', 900),
+    ]
+    const ranks = assignDepartureDateColors(series, ['2027-09-10', '2027-09-17'])
+
+    expect(ranks['2027-09-10']).toBe('blue')
+    expect(ranks['2027-09-17']).toBe('green')
+    expect(chartLineZIndex('2027-09-10', ranks)).toBe(CRITERIA_CHART_LINE_Z_INDEX)
+    expect(chartLineZIndex('2027-09-17', ranks)).toBe(CRITERIA_CHART_LINE_Z_INDEX)
+    expect(CRITERIA_CHART_LINE_Z_INDEX).toBeGreaterThan(DEFAULT_CHART_LINE_Z_INDEX)
+  })
+
+  it('keeps leftover dates on the default chart layer', () => {
+    const dates = ['2027-09-01', '2027-09-02', '2027-09-03', '2027-09-04']
+    const series = dates.map((date) => point(date, '2026-12-01', 400))
+    const ranks = assignDepartureDateColors(series, dates)
+
+    expect(ranks['2027-09-04']).toBeNull()
+    expect(chartLineZIndex('2027-09-01', ranks)).toBe(CRITERIA_CHART_LINE_Z_INDEX)
+    expect(chartLineZIndex('2027-09-04', ranks)).toBe(DEFAULT_CHART_LINE_Z_INDEX)
+  })
+
+  it('keeps dots on criteria dates and hides leftover dots that would cover those lines', () => {
+    const dates = ['2027-09-01', '2027-09-02', '2027-09-03', '2027-09-04']
+    const series = dates.map((date) => point(date, '2026-12-01', 400))
+    const ranks = assignDepartureDateColors(series, dates)
+
+    expect(chartLineDot('2027-09-01', ranks)).toEqual({ r: 3 })
+    expect(chartLineDot('2027-09-04', ranks)).toBe(false)
   })
 })

@@ -12,6 +12,8 @@ import { seriesToChartRows } from '../api/chartData'
 import {
   assignDepartureDateColors,
   chartLineColor,
+  chartLineDot,
+  chartLineZIndex,
 } from '../api/departureDateColors'
 import type { SeriesPoint } from '../api/types'
 
@@ -52,7 +54,8 @@ export function FareChart({ series, departureDates }: FareChartProps) {
                 name={date}
                 stroke={chartLineColor(date, ranks)}
                 strokeWidth={2}
-                dot={{ r: 3 }}
+                zIndex={chartLineZIndex(date, ranks)}
+                dot={chartLineDot(date, ranks)}
                 connectNulls
                 isAnimationActive={false}
               />

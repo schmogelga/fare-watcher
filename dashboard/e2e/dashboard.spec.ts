@@ -339,6 +339,29 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
         { name: '2027-09-07', stroke: '#be123c' },
       ]),
     )
+
+    const paintOrder = await page
+      .locator('[data-testid="fare-chart"] .recharts-line-curve')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          name: node.closest('.recharts-line')?.getAttribute('name') ?? node.getAttribute('name'),
+          stroke: node.getAttribute('stroke'),
+        })),
+      )
+    const leftover = paintOrder.filter((line) => line.stroke === '#d0d0d0')
+    const criteria = paintOrder.filter((line) => line.stroke !== '#d0d0d0')
+    expect(leftover.length).toBeGreaterThan(0)
+    expect(criteria.length).toBeGreaterThan(0)
+    expect(paintOrder.slice(0, leftover.length)).toEqual(leftover)
+    expect(paintOrder.slice(leftover.length)).toEqual(criteria)
+
+    const leftoverDots = page.locator(
+      '[data-testid="fare-chart"] .recharts-line-dots .recharts-line-dot[stroke="#d0d0d0"]',
+    )
+    await expect(leftoverDots).toHaveCount(0)
+    await expect(
+      page.locator('[data-testid="fare-chart"] .recharts-line-dots .recharts-line-dot[stroke="#1d4ed8"]'),
+    ).not.toHaveCount(0)
   })
 
   test('M5.4 empty state when no stored dates fall in the window', async ({ page }) => {
