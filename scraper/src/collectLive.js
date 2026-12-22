@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import {
-  parseCalendarDate,
-  parseCalendarPrice,
+  calendarDaysFromRows,
+  calendarPricesLoaded,
   parsePageCurrency,
 } from "./calendarParse.js";
 
@@ -192,10 +192,10 @@ async function selectDay(calendar, isoDate) {
 async function waitForCalendarPrices(page, calendar) {
   const deadline = Date.now() + PRICE_WAIT_MS;
   while (Date.now() < deadline) {
-    const found = await calendar.evaluate((dialog) =>
-      /(?:R\$|US\$|\$|€|£)\s*\d/.test(dialog.textContent || ""),
+    const text = await calendar.evaluate(
+      (dialog) => dialog.innerText || dialog.textContent || "",
     );
-    if (found) {
+    if (calendarPricesLoaded(text)) {
       return;
     }
     await page.waitForTimeout(400);
@@ -265,24 +265,15 @@ async function readCalendarDays(calendar) {
       .map((el) => {
         const label = el.getAttribute("aria-label") || "";
         const host = el.closest('[role="button"]') || el.closest('[role="gridcell"]') || el.parentElement || el;
-        const text = `${label} ${host.textContent || ""}`;
+        const hostText =
+          host instanceof HTMLElement ? host.innerText || host.textContent || "" : host.textContent || "";
+        const text = `${label} ${hostText}`;
         return { label, text };
       })
       .filter((row) => /20\d{2}/.test(row.label)),
   );
 
-  /** @type {Map<string, { price: number | null, label: string }>} */
-  const days = new Map();
-  for (const row of rows) {
-    const departureDate = parseCalendarDate(row.label);
-    if (!departureDate) continue;
-    const price = parseCalendarPrice(row.text);
-    const existing = days.get(departureDate);
-    if (!existing || (existing.price === null && price !== null)) {
-      days.set(departureDate, { price, label: row.text });
-    }
-  }
-  return days;
+  return calendarDaysFromRows(rows);
 }
 
 function dateLabel(isoDate) {
