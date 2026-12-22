@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -20,8 +21,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import dev.farewatcher.core.db.CollectRunRepository;
 import dev.farewatcher.core.ingest.ImportResult;
 import dev.farewatcher.core.ingest.SnapshotImporter;
+import dev.farewatcher.core.snapshot.Snapshot;
+import dev.farewatcher.core.snapshot.SnapshotParser;
+import dev.farewatcher.core.snapshot.SnapshotValidationException;
 
 /**
  * Starts the scraper CLI as a separate process, then imports the snapshot on the serve
@@ -56,18 +61,79 @@ final class CollectService {
 
     CollectOutcome collect(String origin, String destination, String fromDate, String toDate)
             throws IOException, SQLException, InterruptedException, CollectException {
-        synchronized (lock) {
-            ensureRuntime();
-            Files.createDirectories(settings.incomingDir());
-            Files.createDirectories(settings.processedDir());
-            Files.createDirectories(settings.quarantineDir());
+        return collect(origin, destination, fromDate, toDate, CollectRunRepository.TRIGGER_MANUAL);
+    }
 
-            Path snapshot = runScraper(origin, destination, fromDate, toDate);
-            SnapshotImporter importer =
-                    new SnapshotImporter(
-                            connection, settings.processedDir(), settings.quarantineDir());
-            ImportResult result = importer.importFile(snapshot);
-            return CollectOutcome.from(origin, destination, fromDate, toDate, result);
+    CollectOutcome collect(
+            String origin, String destination, String fromDate, String toDate, String trigger)
+            throws IOException, SQLException, InterruptedException, CollectException {
+        synchronized (lock) {
+            String startedAt = Instant.now().toString();
+            clearScrapeLog();
+            try {
+                ensureRuntime();
+                Files.createDirectories(settings.incomingDir());
+                Files.createDirectories(settings.processedDir());
+                Files.createDirectories(settings.quarantineDir());
+
+                Path snapshot = runScraper(origin, destination, fromDate, toDate);
+                SnapshotImporter importer =
+                        new SnapshotImporter(
+                                connection, settings.processedDir(), settings.quarantineDir());
+                ImportResult result = importer.importFile(snapshot);
+                String status =
+                        result.success()
+                                ? CollectRunRepository.STATUS_IMPORTED
+                                : CollectRunRepository.STATUS_QUARANTINED;
+                String error = result.success() ? null : result.errorSummary().orElse("snapshot validation failed");
+                persistRun(
+                        origin,
+                        destination,
+                        fromDate,
+                        toDate,
+                        trigger,
+                        status,
+                        startedAt,
+                        collectedAtFrom(result.destinationFile()),
+                        error);
+                return CollectOutcome.from(origin, destination, fromDate, toDate, result);
+            } catch (CollectException e) {
+                persistRun(
+                        origin,
+                        destination,
+                        fromDate,
+                        toDate,
+                        trigger,
+                        CollectRunRepository.STATUS_FAILED,
+                        startedAt,
+                        null,
+                        e.getMessage());
+                throw e;
+            } catch (InterruptedException e) {
+                persistRun(
+                        origin,
+                        destination,
+                        fromDate,
+                        toDate,
+                        trigger,
+                        CollectRunRepository.STATUS_FAILED,
+                        startedAt,
+                        null,
+                        "collect interrupted");
+                throw e;
+            } catch (IOException | SQLException | RuntimeException e) {
+                persistRun(
+                        origin,
+                        destination,
+                        fromDate,
+                        toDate,
+                        trigger,
+                        CollectRunRepository.STATUS_FAILED,
+                        startedAt,
+                        null,
+                        e.getMessage());
+                throw e;
+            }
         }
     }
 
@@ -191,9 +257,20 @@ final class CollectService {
     }
 
     private String lastScrapeLogLines() {
+        List<String> kept = safeScrapeLogLines();
+        int from = Math.max(0, kept.size() - LAST_SCRAPE_LOG_LINES);
+        return String.join("\n", kept.subList(from, kept.size()));
+    }
+
+    /** Full safe scraper log for this Collect run. Empty when the CLI wrote none. */
+    String savedScrapeLog() {
+        return String.join("\n", safeScrapeLogLines());
+    }
+
+    private List<String> safeScrapeLogLines() {
         Path logFile = settings.logFile();
         if (!Files.isRegularFile(logFile)) {
-            return "";
+            return List.of();
         }
         try {
             List<String> lines = Files.readAllLines(logFile, StandardCharsets.UTF_8);
@@ -205,10 +282,60 @@ final class CollectService {
                 }
                 kept.add(trimmed);
             }
-            int from = Math.max(0, kept.size() - LAST_SCRAPE_LOG_LINES);
-            return String.join("\n", kept.subList(from, kept.size()));
+            return kept;
         } catch (IOException e) {
-            return "";
+            return List.of();
+        }
+    }
+
+    private void clearScrapeLog() {
+        Path logFile = settings.logFile();
+        try {
+            Path parent = logFile.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.deleteIfExists(logFile);
+        } catch (IOException ignored) {
+            // A leftover log is filtered when this run writes none; saved history stays in SQLite.
+        }
+    }
+
+    private void persistRun(
+            String origin,
+            String destination,
+            String fromDate,
+            String toDate,
+            String trigger,
+            String status,
+            String startedAt,
+            String collectedAt,
+            String error)
+            throws SQLException {
+        new CollectRunRepository(connection)
+                .save(
+                        origin,
+                        destination,
+                        fromDate,
+                        toDate,
+                        trigger,
+                        status,
+                        startedAt,
+                        Instant.now().toString(),
+                        collectedAt,
+                        error,
+                        savedScrapeLog());
+    }
+
+    private static String collectedAtFrom(Path snapshotFile) {
+        if (snapshotFile == null || !Files.isRegularFile(snapshotFile)) {
+            return null;
+        }
+        try {
+            Snapshot snapshot = SnapshotParser.parse(snapshotFile);
+            return snapshot.collectedAt().toString();
+        } catch (SnapshotValidationException e) {
+            return null;
         }
     }
 

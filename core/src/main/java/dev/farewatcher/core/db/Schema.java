@@ -1,7 +1,8 @@
 package dev.farewatcher.core.db;
 
 /**
- * SQLite DDL for raw fare points (M2), the airport catalog (C1), and tracked routes (T1).
+ * SQLite DDL for raw fare points (M2), the airport catalog (C1), tracked routes (T1), and
+ * Collect runs with saved scraper logs (T3).
  *
  * <p>Fare-points idempotent key: one observation per source/route/trip/collection
  * instant/departure. Re-import of the same logical snapshot therefore inserts zero new rows.
@@ -50,6 +51,28 @@ public final class Schema {
               to_date TEXT NOT NULL,
               created_at TEXT NOT NULL
             )
+            """;
+
+    public static final String COLLECT_RUNS = """
+            CREATE TABLE IF NOT EXISTS collect_runs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              origin TEXT NOT NULL,
+              destination TEXT NOT NULL,
+              from_date TEXT NOT NULL,
+              to_date TEXT NOT NULL,
+              trigger TEXT NOT NULL,
+              status TEXT NOT NULL,
+              started_at TEXT NOT NULL,
+              finished_at TEXT NOT NULL,
+              collected_at TEXT,
+              error TEXT,
+              scraper_log TEXT NOT NULL
+            )
+            """;
+
+    public static final String COLLECT_RUNS_ROUTE_INDEX = """
+            CREATE INDEX IF NOT EXISTS idx_collect_runs_route_window
+              ON collect_runs (origin, destination, from_date, to_date, id)
             """;
 
     private Schema() {}
