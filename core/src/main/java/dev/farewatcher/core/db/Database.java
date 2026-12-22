@@ -8,7 +8,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Opens SQLite and applies the raw fare-points schema.
+ * Opens SQLite and applies the fare-points schema plus the airport catalog seed.
  */
 public final class Database {
 
@@ -33,6 +33,8 @@ public final class Database {
         try (Statement statement = connection.createStatement()) {
             statement.execute(Schema.FARE_POINTS);
             statement.execute(Schema.FARE_POINTS_ROUTE_INDEX);
+            statement.execute(Schema.AIRPORTS);
         }
+        AirportCatalog.seed(connection);
     }
 }
