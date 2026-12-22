@@ -16,6 +16,15 @@ export const DEPARTURE_RANK_COLORS: Record<DepartureDateRank, string> = {
 /** Chart series color for departure dates that are not in a criteria group. */
 export const DEFAULT_CHART_LINE_COLOR = '#d0d0d0'
 
+/** Recharts Line layer for leftover dates. Matches the library default. */
+export const DEFAULT_CHART_LINE_Z_INDEX = 400
+
+/**
+ * Recharts Line layer for blue, green, and red criteria dates.
+ * Kept above leftover strokes (400) and below the default Line dot layer (600).
+ */
+export const CRITERIA_CHART_LINE_Z_INDEX = 410
+
 export type DepartureDateStats = {
   departure_date: string
   average: number
@@ -157,4 +166,23 @@ export function chartLineColor(
   ranks: Record<string, DepartureDateRank | null>,
 ): string {
   return colorForRankedDeparture(date, ranks, DEFAULT_CHART_LINE_COLOR)
+}
+
+/** Draw criteria lines in front of leftover gray lines. */
+export function chartLineZIndex(
+  date: string,
+  ranks: Record<string, DepartureDateRank | null>,
+): number {
+  return ranks[date] ? CRITERIA_CHART_LINE_Z_INDEX : DEFAULT_CHART_LINE_Z_INDEX
+}
+
+/**
+ * Leftover Line dots use Recharts' scatter layer (600), which sits above every
+ * Line stroke. Hide those leftover dots so they cannot cover criteria lines.
+ */
+export function chartLineDot(
+  date: string,
+  ranks: Record<string, DepartureDateRank | null>,
+): { r: number } | false {
+  return ranks[date] ? { r: 3 } : false
 }
