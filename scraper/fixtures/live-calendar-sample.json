@@ -1,0 +1,26 @@
+{
+  "pageText": "One way\nCurrency BRL\nPrices shown for the selected route",
+  "calendarText": "September 2027\nFriday, September 10, 2027 10 5.620\nSaturday, September 11, 2027 11\nSunday, September 12, 2027 12 8.050\nMonday, September 13, 2027 13 5.620",
+  "days": [
+    {
+      "label": "Friday, September 10, 2027",
+      "text": "Friday, September 10, 2027 10 5.620"
+    },
+    {
+      "label": "Saturday, September 11, 2027",
+      "text": "Saturday, September 11, 2027 11"
+    },
+    {
+      "label": "Sunday, September 12, 2027",
+      "text": "Sunday, September 12, 2027 12 8.050"
+    },
+    {
+      "label": "Monday, September 13, 2027",
+      "text": "Monday, September 13, 2027 13 5.620"
+    },
+    {
+      "label": "Friday, September 10, 2027",
+      "text": "Friday, September 10, 2027 10 5.620"
+    }
+  ]
+}

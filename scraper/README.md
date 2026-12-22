@@ -50,7 +50,7 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 - Live fares come from the Google Flights **date calendar**. Each calendar day with a price becomes one snapshot row for that `departure_date`.
 - Search requires origin and destination.
 - Dates in the inclusive window with no calendar price are omitted.
-- A live run records the currency the page shows. `--currency` applies to the fixture path (default `BRL`).
+- A live run records the currency the page shows. `--currency` applies to the fixture path (default `BRL`). Calendar day cells may show a grouped amount such as `5.620` with no currency mark; the collector still stores that price and takes the currency from the page.
 - Search is anonymous. The repo stores no account credentials, cookies, or card data.
 - There is no paid fare API.
 - Snapshot schema v1 is unchanged.
