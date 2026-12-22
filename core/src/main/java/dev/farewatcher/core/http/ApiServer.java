@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import dev.farewatcher.core.aggregate.FareAggregator;
 import dev.farewatcher.core.db.Database;
+import dev.farewatcher.core.ingest.FareCollectionQuery;
 
 /**
  * Localhost Core HTTP API (M4) built on JDK {@link HttpServer}.
@@ -23,6 +24,7 @@ import dev.farewatcher.core.db.Database;
  *   <li>{@code GET /v1/fares/history} — series + cheapest departure + best-buy moments
  *   <li>{@code GET /v1/fares/departures} — distinct stored departure dates for a route
  *   <li>{@code GET /v1/airports} — IATA + city catalog, optional {@code q} filter
+ *   <li>{@code GET /v1/collections} — stored fare collections, optional route filter
  *   <li>{@code POST /v1/collect} — start fixture scraper, then import the snapshot
  *   <li>{@code GET /openapi.yaml} — checked-in OpenAPI document
  * </ul>
@@ -69,6 +71,7 @@ public final class ApiServer implements AutoCloseable {
         httpServer.createContext("/v1/fares/history", new FareHistoryHandler(aggregator));
         httpServer.createContext("/v1/fares/departures", new FareDeparturesHandler(aggregator));
         httpServer.createContext("/v1/airports", new AirportsHandler(connection));
+        httpServer.createContext("/v1/collections", new CollectionsHandler(new FareCollectionQuery(connection)));
         httpServer.createContext(
                 "/v1/collect", new CollectHandler(new CollectService(connection, config.collectSettings())));
         httpServer.createContext("/openapi.yaml", exchange -> {
