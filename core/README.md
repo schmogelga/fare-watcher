@@ -7,7 +7,7 @@ Run commands from this `core/` directory. Gradle `run` uses `core/` as the proce
 ## Prerequisites
 
 - JDK 21+
-- For `POST /v1/collect`: Node.js 20+ on `PATH`, and `cd ../scraper && npm install`
+- For `POST /v1/collect`: Node.js 20+ on `PATH`, `cd ../scraper && npm install`, and Playwright Chromium for the default live path (`cd ../scraper && npx playwright install chromium`)
 
 ## Commands
 
@@ -52,6 +52,6 @@ Listens on `http://127.0.0.1:8080` by default. Health: `GET /health`. OpenAPI: `
 
 Core waits up to **180 seconds** for the scraper process. A timeout returns `504` with `Scraper process timed out after 180 seconds`. `200` means imported. `422` means the snapshot was quarantined. `503` means Node or the scraper path is missing.
 
-Collect starts the CLI with origin, destination, dates, and `--out-dir`. Omitting `--fixture` selects the live calendar path. Pass `--fixture` on the CLI (or point `--scraper` at a wrapper that adds `--fixture`) for offline collect.
+Collect starts the CLI with origin, destination, dates, and `--out-dir`. Omitting `--fixture` selects the live Google Flights date-calendar path. Pass `--fixture` on the CLI (or start `serve` with `--node /bin/bash --scraper src/test/resources/collect/fixture-cli-scraper.sh` from `core/`) for offline collect. A live collect can fail if the site does not show calendar prices.
 
-Dashboard collect + history: [`../README.md`](../README.md#local-fixture-collect-dashboard). HTTP contract: [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml).
+Dashboard collect + history: [`../README.md`](../README.md#local-live-collect-dashboard). Offline fixture path: [`../README.md`](../README.md#local-fixture-path-offline). HTTP contract: [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yaml).

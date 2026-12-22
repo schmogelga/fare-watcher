@@ -9,15 +9,16 @@ Vite + React + TypeScript UI with three tabs:
 ## Prerequisites
 
 - Node.js 20+
-- Core HTTP API on `127.0.0.1:8080`, started with collect paths so Control can run the fixture scraper. From the repo root:
+- Core HTTP API on `127.0.0.1:8080`, started with collect paths so Control can run the scraper CLI. From the repo root:
 
 ```bash
 cd scraper && npm install
+npx playwright install chromium
 cd ../core
 ./gradlew run --args='serve --db ../data/fare-watcher.db --openapi ../docs/openapi-v0.yaml --node node --scraper ../scraper/bin/cli.js --incoming ../data/snapshots/incoming --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 ```
 
-Full local path: [`../README.md`](../README.md#local-fixture-collect-dashboard).
+Full local path: [`../README.md`](../README.md#local-live-collect-dashboard). Offline fixture path: [`../README.md`](../README.md#local-fixture-path-offline).
 
 ## Scripts
 
@@ -30,19 +31,21 @@ npm run test:e2e     # Playwright (mocked Core API)
 npm run test:all
 ```
 
-## Local fixture collect
+## Local collect
 
-1. Start Core and `npm run dev` as above.
+1. Start Core and `npm run dev` as above. Install Playwright Chromium in `scraper/` before a live collect.
 2. Open http://localhost:5173 → **Control**.
-3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive window that covers fixture dates `2027-09-10` and `2027-09-17` (defaults `2027-09-10` → `2027-09-17`).
-4. Click **Collect fares**. Wait for **Collection finished**.
+3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive one-way window.
+4. Click **Collect fares**. Core waits up to **180 seconds**. Wait for **Collection finished**, or read the error if the live collect failed.
 5. Open **Results**, select the same route and window, click **Load history**.
 6. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
 7. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.
 
 Clearing stored prices does not delete airports. Snapshot files under `data/snapshots/` stay where they are.
 
-Collect stays disabled for unknown airports, an inverted range, or while a collect is running. Fixture prices are route-agnostic until live scrape exists.
+Default **Collect fares** uses the live Google Flights date-calendar path. For offline history, write a fixture snapshot with `scraper` `--fixture`, import it with Core, then load **Results**. Offline dashboard collect is documented in [`../README.md`](../README.md#local-fixture-path-offline).
+
+Collect stays disabled for unknown airports, an inverted range, or while a collect is running. Live fares come from the date calendar for the selected route. Fixture prices are route-agnostic.
 
 ## Calling Core
 

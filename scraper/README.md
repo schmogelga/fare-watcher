@@ -1,16 +1,25 @@
 # @fare-watcher/scraper
 
-Node CLI that emits **schema v1** fare snapshots. Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` selects the live path, which reads per-day prices from the Google Flights date calendar.
+Node CLI that emits **schema v1** fare snapshots. Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` selects the live path, which reads per-day prices from the Google Flights date calendar at `https://www.google.com/travel/flights`.
 
-Core `serve` starts this CLI on `POST /v1/collect` (dashboard **Control** → **Collect fares**). Run `npm install` here before collect. Local path: [`../README.md`](../README.md#local-fixture-collect-dashboard).
+Core `serve` starts this CLI on `POST /v1/collect` (dashboard **Control** → **Collect fares**) without `--fixture`. Run `npm install` here before collect. Live collect also needs Playwright Chromium. Local paths: [`../README.md`](../README.md#local-live-collect-dashboard) and [`../README.md`](../README.md#local-fixture-path-offline).
 
 ## Quick start
 
 ```bash
 cd scraper
 npm install
+npx playwright install chromium
 npm test
 node bin/cli.js --help
+```
+
+`npm test` stays offline: no network and no browser. Automated tests use the HTML fixture or a stubbed live sample and do not open the live site.
+
+On Linux, if Chromium fails to start because system libraries are missing:
+
+```bash
+npx playwright install --with-deps chromium
 ```
 
 Collect into the repo’s incoming drop folder (default out-dir) on the fixture path:
@@ -24,7 +33,29 @@ node bin/cli.js \
   --fixture fixtures/sample-results.html
 ```
 
-Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.json`.
+Manual live collect for one route and window (Playwright Chromium required):
+
+```bash
+node bin/cli.js \
+  --origin POA \
+  --destination LIS \
+  --from-date 2027-09-10 \
+  --to-date 2027-09-12
+```
+
+Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.json`. Success stdout is `Wrote snapshot (N fares): <path>`. Import that file with Core, or use dashboard **Collect fares**.
+
+## Live calendar notes
+
+- Live fares come from the Google Flights **date calendar**. Each calendar day with a price becomes one snapshot row for that `departure_date`.
+- Search requires origin and destination.
+- Dates in the inclusive window with no calendar price are omitted.
+- A live run records the currency the page shows. `--currency` applies to the fixture path (default `BRL`).
+- Search is anonymous. The repo stores no account credentials, cookies, or card data.
+- There is no paid fare API.
+- Snapshot schema v1 is unchanged.
+- A live collect can fail if the site does not show calendar prices. Failure exits non-zero and does not write a success snapshot.
+- Automated tests stay on fixtures and stubbed samples. They do not hit the live site.
 
 ## CLI
 
@@ -37,10 +68,10 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 | `--fixture` | no | Offline HTML fixture path. Omit to select the live path |
 | `--out-dir` | no | Snapshot directory (default `../data/snapshots/incoming`) |
 | `--source` | no | Snapshot `source` id (default `playwright-generic`) |
-| `--currency` | no | Root currency (default `BRL`) |
+| `--currency` | no | Fixture root currency (default `BRL`). Live runs record the page currency |
 | `--collected-at` | no | Override ISO-8601 instant (tests / reproducible dry-runs) |
 
-Producer rules: at most one fare per `departure_date` (minimum price); rows outside the date window are dropped.
+Producer rules: at most one fare per `departure_date` (minimum price); rows outside the date window are dropped; live dates with no calendar price are omitted.
 
 ## HTML fixture contract
 
@@ -55,6 +86,8 @@ See `fixtures/sample-results.html`.
 ## Scheduler hook (M6.5)
 
 For a cron/systemd collect that does not go through `serve`, Core can still import **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it. Stop `serve` first if it already has `data/fare-watcher.db` open.
+
+The checked-in example below is a **fixture dry-run**: it passes `--fixture`, so the job needs no browser and does not hit the live site. To schedule a live collect instead, drop `--fixture` from the CLI line, install Playwright Chromium on that machine, and keep origin, destination, and the date window. Either path is enough when the chosen path is the one the script actually runs.
 
 Helper script sketch (`scripts/scrape-and-import.sh`):
 
@@ -105,4 +138,4 @@ node bin/cli.js --origin POA --destination LIS \
 
 ## Out of scope here
 
-The live path is selected when `--fixture` is omitted. Automated tests use a stubbed live sample and do not open the live site. Use `--fixture` for offline tests.
+Round-trip search, paid fare APIs, stored login, and additional live sites stay out of this CLI. Use `--fixture` for offline tests.

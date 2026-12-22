@@ -18,25 +18,44 @@ License: [MIT](./LICENSE).
 
 - **Core:** JDK 21+, uses the Gradle Wrapper (`./gradlew`)
 - **Dashboard / scraper:** Node.js 20+ and npm
+- **Live collect:** scraper packages plus Playwright Chromium (see [Install scraper packages and Playwright browsers](#install-scraper-packages-and-playwright-browsers))
 
-## Local fixture collect (dashboard)
+## Install scraper packages and Playwright browsers
 
-This is the fixture path only. Core starts the scraper against the local HTML fixture, imports the snapshot, and the dashboard charts the stored history. Live HTTPS scrape is not enabled.
-
-Install Node packages first. Collect fails with HTTP 503 if `node` or `scraper/bin/cli.js` is missing, or if scraper dependencies were never installed.
+Collect fails with HTTP 503 if `node` or `scraper/bin/cli.js` is missing, or if scraper dependencies were never installed. Live collect also needs a Chromium build from Playwright.
 
 ```bash
 cd scraper && npm install
+npx playwright install chromium
 cd ../dashboard && npm install
 ```
 
-Start Core `serve` from `core/`. Gradle runs the process with that directory as the working directory, so repo paths use `../`. These flags point collect at the fixture scraper and the snapshot folders:
+On Linux, if Chromium fails to start because system libraries are missing, install the Playwright OS packages as well:
+
+```bash
+cd scraper
+npx playwright install --with-deps chromium
+```
+
+Fixture tests (`cd scraper && npm test`) and the `--fixture` CLI path do not launch a browser. Automated tests stay offline and do not hit the live site.
+
+## Local live collect (dashboard)
+
+Core `serve` starts the scraper CLI with origin, destination, the inclusive date window, and `--out-dir`. Omitting `--fixture` selects the live Google Flights date-calendar path. Dashboard **Collect fares** uses that default.
+
+Live fares come from `https://www.google.com/travel/flights`. For a chosen origin, destination, and one-way departure window, the collector reads the per-day prices on the date calendar. Search requires origin and destination. Dates in the window with no calendar price are omitted. The snapshot records the currency the page shows. Schema v1 is unchanged.
+
+Search is anonymous. The repo stores no account credentials, cookies, or card data. There is no paid fare API. A live collect can fail if the site does not show calendar prices; the CLI then exits non-zero and does not write a success snapshot.
+
+Install scraper packages and Playwright browsers first. Start Core `serve` from `core/`. Gradle runs the process with that directory as the working directory, so repo paths use `../`. These flags point collect at the scraper CLI and the snapshot folders:
 
 ```bash
 cd core
 ./gradlew run --args='serve --db ../data/fare-watcher.db --openapi ../docs/openapi-v0.yaml --node node --scraper ../scraper/bin/cli.js --incoming ../data/snapshots/incoming --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 # API: http://127.0.0.1:8080/health
 ```
+
+Core waits up to **180 seconds** for the scraper process. A timeout returns HTTP 504.
 
 In a second terminal, start the dashboard (Vite proxies `/api` to Core on `127.0.0.1:8080`):
 
@@ -48,8 +67,8 @@ npm run dev
 
 Then in the browser:
 
-1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). The default departure window is `2027-09-10` → `2027-09-17`, which includes fixture dates `2027-09-10` and `2027-09-17`.
-2. Click **Collect fares**. The button shows **Collecting…**, then **Collection finished** with the number of imported rows.
+1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
+2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed.
 3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
 4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
 5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
@@ -57,11 +76,57 @@ Then in the browser:
 
 Clearing removes `fare_points` rows only. The airport catalog stays, so Results and Control can still choose airports. Snapshot files in `data/snapshots/incoming/`, `processed/`, and `quarantine/` stay in place. A later `import` of a processed snapshot can insert those prices again.
 
-Collect stays disabled until both airports are in the catalog and the start date is on or before the end date. The fixture prices do not depend on the route: any catalog pair in that window imports the same sample fares.
+Collect stays disabled until both airports are in the catalog and the start date is on or before the end date.
+
+A manual live collect for one route and window, without the dashboard:
+
+```bash
+cd scraper
+node bin/cli.js \
+  --origin POA --destination LIS \
+  --from-date 2027-09-10 --to-date 2027-09-12
+```
+
+On success the CLI prints `Wrote snapshot (N fares): <path>`. Import that file with Core (stop `serve` first if it already has the same `--db` open):
+
+```bash
+cd core
+./gradlew run --args='import ../data/snapshots/incoming/<snapshot-file>.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
+```
+
+Then start `serve` and the dashboard, and load **Results** for the same route and window. **Collect fares** already imports the snapshot on the `serve` connection.
 
 `serve` keeps the SQLite file open. Stop it before running a separate `import` against the same `--db`.
 
 Package details: [`core/README.md`](./core/README.md), [`dashboard/README.md`](./dashboard/README.md), [`scraper/README.md`](./scraper/README.md).
+
+## Local fixture path (offline)
+
+Pass `--fixture` to keep the offline HTML path. Fixture prices do not depend on the route: any catalog pair in a window that covers the fixture dates imports the same sample fares (`2027-09-10` and `2027-09-17` in `scraper/fixtures/sample-results.html`).
+
+```bash
+cd scraper
+npm install
+npm test
+node bin/cli.js --help
+node bin/cli.js \
+  --origin POA --destination LIS \
+  --from-date 2027-09-10 --to-date 2027-09-17 \
+  --fixture fixtures/sample-results.html
+```
+
+Import the snapshot the CLI printed, then start `serve` and the dashboard as in [Local live collect](#local-live-collect-dashboard). Open **Results**, select `POA` → `LIS` and `2027-09-10` → `2027-09-17`, and click **Load history**. Open **Registros** to list the collection.
+
+Dashboard **Collect fares** starts the live CLI. For an offline dashboard collect, point `--node` and `--scraper` at a wrapper that adds `--fixture`. The Core tests use [`core/src/test/resources/collect/fixture-cli-scraper.sh`](./core/src/test/resources/collect/fixture-cli-scraper.sh) with `--node /bin/bash` for that purpose:
+
+```bash
+cd core
+./gradlew run --args='serve --db ../data/fare-watcher.db --openapi ../docs/openapi-v0.yaml --node /bin/bash --scraper ../core/src/test/resources/collect/fixture-cli-scraper.sh --incoming ../data/snapshots/incoming --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
+```
+
+With that wrapper, **Collect fares** stays on the fixture path. The default `POA` → `LIS` window `2027-09-10` → `2027-09-17` covers the fixture dates.
+
+Scheduler examples can keep a fixture dry-run or call the live CLI; both are documented in [`scraper/README.md`](./scraper/README.md).
 
 ## Build & run (per package)
 
@@ -81,7 +146,7 @@ cd core
 ./gradlew run --args='import ../docs/fixtures/snapshot-v1-valid.json --db ../data/fare-watcher.db --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 ```
 
-Start the localhost Core HTTP API with the collect paths in [Local fixture collect](#local-fixture-collect-dashboard). A shorter `serve` still binds `127.0.0.1:8080` (OpenAPI at [`docs/openapi-v0.yaml`](./docs/openapi-v0.yaml)):
+Start the localhost Core HTTP API with the collect paths in [Local live collect](#local-live-collect-dashboard). A shorter `serve` still binds `127.0.0.1:8080` (OpenAPI at [`docs/openapi-v0.yaml`](./docs/openapi-v0.yaml)):
 
 ```bash
 cd core
@@ -99,9 +164,9 @@ cd core
 # GET http://127.0.0.1:8080/openapi.yaml
 ```
 
-Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth).
+Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth). Core waits up to **180 seconds** for collect.
 
-Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, fixture collect, stored collections and their rows, fare-price deletes, checked-in OpenAPI.
+Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, collect, stored collections and their rows, fare-price deletes, checked-in OpenAPI.
 
 ### Dashboard (`dashboard/`)
 
@@ -120,19 +185,19 @@ Details: [`dashboard/README.md`](./dashboard/README.md).
 
 ### Scraper (`scraper/`)
 
-Offline HTML fixture → schema v1 snapshot under `data/snapshots/incoming/` (M6.1–M6.3). Core `POST /v1/collect` runs this CLI. No live network scrape (`M6.4` deferred). Cron/systemd examples: [`scraper/README.md`](./scraper/README.md).
+Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` reads per-day prices from the Google Flights date calendar and writes a schema v1 snapshot under `data/snapshots/incoming/`. Core `POST /v1/collect` runs this CLI without `--fixture`. Automated tests stay on fixtures and stubbed live samples. Cron/systemd examples: [`scraper/README.md`](./scraper/README.md).
 
 ```bash
 cd scraper
 npm install
-npm test
+npx playwright install chromium   # live collect and Collect fares
+npm test                          # offline; no browser
 node bin/cli.js --help
 node bin/cli.js \
   --origin POA --destination LIS \
-  --from-date 2027-09-01 --to-date 2027-10-31
+  --from-date 2027-09-01 --to-date 2027-10-31 \
+  --fixture fixtures/sample-results.html
 ```
-
-Playwright remains a declared dependency for a future live connector; the fixture path does not launch a browser.
 
 ## Data directories
 
