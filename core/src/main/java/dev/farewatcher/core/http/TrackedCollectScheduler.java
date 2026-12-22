@@ -7,6 +7,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import dev.farewatcher.core.db.CollectRunRepository;
 import dev.farewatcher.core.db.CollectTimeRepository;
@@ -15,10 +16,10 @@ import dev.farewatcher.core.db.TrackedRoute;
 import dev.farewatcher.core.db.TrackedRouteRepository;
 
 /**
- * While {@code serve} is running, Collects every registered route at each saved Collect
- * time in America/Sao_Paulo. When none have been saved yet, the times are 10:00 and 16:00.
- * Routes run sequentially in registration order through {@link CollectService}. A slot that
- * passed while serve was down is skipped.
+ * While {@code serve} is running, Collects each registered route at that route's saved
+ * Collect times in America/Sao_Paulo. Routes that share a time run sequentially in
+ * registration order through {@link CollectService}. A slot that passed while serve was
+ * down is skipped.
  */
 final class TrackedCollectScheduler implements AutoCloseable {
 
@@ -106,13 +107,13 @@ final class TrackedCollectScheduler implements AutoCloseable {
         Instant startedAt = clock.instant();
         Instant after = startedAt;
         List<LocalTime> startedSlots = loadSlots();
-        if (isExactSlot(startedAt, startedSlots)) {
-            collectRegisteredRoutes();
+        if (!startedSlots.isEmpty() && isExactSlot(startedAt, startedSlots)) {
+            collectRoutesAt(CollectTimes.format(startedAt.atZone(CollectTimes.ZONE).toLocalTime()));
             lastCollected = startedAt;
         }
         while (!closed) {
             List<LocalTime> slots = loadSlots();
-            Instant next = nextSlotStrictlyAfter(after, slots);
+            Instant next = slots.isEmpty() ? after.plusSeconds(1) : nextSlotStrictlyAfter(after, slots);
             try {
                 clock.await(next);
             } catch (InterruptedException e) {
@@ -128,11 +129,15 @@ final class TrackedCollectScheduler implements AutoCloseable {
             }
             Instant now = clock.instant();
             slots = loadSlots();
+            if (slots.isEmpty()) {
+                after = now;
+                continue;
+            }
             LocalTime nextTime = next.atZone(CollectTimes.ZONE).toLocalTime();
             if (!now.isBefore(next)
                     && slots.contains(nextTime)
                     && (lastCollected == null || next.isAfter(lastCollected))) {
-                collectRegisteredRoutes();
+                collectRoutesAt(CollectTimes.format(nextTime));
                 lastCollected = next;
                 after = next;
             }
@@ -142,18 +147,20 @@ final class TrackedCollectScheduler implements AutoCloseable {
     private List<LocalTime> loadSlots() {
         synchronized (ingestLock) {
             try {
-                return parseSlots(collectTimes.listEffective());
+                return parseSlots(collectTimes.listDistinctTimes());
             } catch (SQLException e) {
-                return parseSlots(CollectTimes.DEFAULTS);
+                return List.of();
             }
         }
     }
 
-    private void collectRegisteredRoutes() {
+    private void collectRoutesAt(String hhmm) {
         List<TrackedRoute> routes;
+        Set<Long> due;
         synchronized (ingestLock) {
             try {
                 routes = trackedRoutes.list();
+                due = collectTimes.routeIdsWithTime(hhmm);
             } catch (SQLException e) {
                 return;
             }
@@ -162,9 +169,15 @@ final class TrackedCollectScheduler implements AutoCloseable {
             if (closed) {
                 return;
             }
+            if (!due.contains(route.id())) {
+                continue;
+            }
             try {
                 synchronized (ingestLock) {
                     if (trackedRoutes.find(route.id()).isEmpty()) {
+                        continue;
+                    }
+                    if (!collectTimes.list(route.id()).contains(hhmm)) {
                         continue;
                     }
                 }

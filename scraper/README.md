@@ -87,7 +87,7 @@ See `fixtures/sample-results.html`.
 
 ## Scheduler hook (M6.5)
 
-Tracked-route Collect runs inside Core `serve` at each saved America/Sao_Paulo time. Those times are configurable and default to 10:00 and 16:00. Keep `serve` up for those slots. See [`../README.md`](../README.md#tracked-routes).
+Tracked-route Collect runs inside Core `serve` at each tracking’s saved America/Sao_Paulo times. A new tracking starts with 10:00 and 16:00. Keep `serve` up for those slots. See [`../README.md`](../README.md#tracked-routes).
 
 For a cron/systemd collect that does not go through `serve`, Core can still import **one snapshot file** at a time (`import <path>`). Capture the path the scraper prints, then import it. Stop `serve` first if it already has `data/fare-watcher.db` open. Do not use this CLI import path as the tracking runner while `serve` holds the same database.
 

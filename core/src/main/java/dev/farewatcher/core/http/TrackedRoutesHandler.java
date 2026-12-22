@@ -18,17 +18,26 @@ import dev.farewatcher.core.db.TrackedRouteRepository;
 /**
  * {@code GET /v1/tracked-routes} — registered tracked routes in registration order.
  * {@code POST /v1/tracked-routes} — register origin, destination, and departure window.
- * {@code DELETE /v1/tracked-routes} — remove one registration. Collect runs, fare points,
- * airports, and snapshot files stay. Pause and edit stay out of this pass.
+ * {@code DELETE /v1/tracked-routes} — remove one registration and its Collect times.
+ * Collect runs, fare points, airports, and snapshot files stay. Pause and window edit
+ * stay out of this pass. A new tracking starts with 10:00 and 16:00 America/Sao_Paulo.
  */
 final class TrackedRoutesHandler implements HttpHandler {
 
     private final Connection connection;
     private final TrackedRouteRepository repository;
+    private final Object dbLock;
+    private final Runnable onChanged;
 
     TrackedRoutesHandler(Connection connection) {
+        this(connection, new Object(), null);
+    }
+
+    TrackedRoutesHandler(Connection connection, Object dbLock, Runnable onChanged) {
         this.connection = connection;
         this.repository = new TrackedRouteRepository(connection);
+        this.dbLock = dbLock;
+        this.onChanged = onChanged == null ? () -> {} : onChanged;
     }
 
     @Override
@@ -50,7 +59,11 @@ final class TrackedRoutesHandler implements HttpHandler {
 
     private void list(HttpExchange exchange) throws IOException {
         try {
-            HttpResponses.json(exchange, 200, ApiJson.trackedRoutesResponse(repository.list()));
+            List<TrackedRoute> routes;
+            synchronized (dbLock) {
+                routes = repository.list();
+            }
+            HttpResponses.json(exchange, 200, ApiJson.trackedRoutesResponse(routes));
         } catch (SQLException e) {
             HttpResponses.json(exchange, 500, ApiJson.error("database error"));
         }
@@ -97,15 +110,19 @@ final class TrackedRoutesHandler implements HttpHandler {
         }
 
         try {
-            if (!catalogContains(origin)) {
-                HttpResponses.badRequest(exchange, "origin is not in the airport catalog");
-                return;
+            TrackedRoute saved;
+            synchronized (dbLock) {
+                if (!catalogContains(origin)) {
+                    HttpResponses.badRequest(exchange, "origin is not in the airport catalog");
+                    return;
+                }
+                if (!catalogContains(destination)) {
+                    HttpResponses.badRequest(exchange, "destination is not in the airport catalog");
+                    return;
+                }
+                saved = repository.save(origin, destination, fromDate, toDate);
             }
-            if (!catalogContains(destination)) {
-                HttpResponses.badRequest(exchange, "destination is not in the airport catalog");
-                return;
-            }
-            TrackedRoute saved = repository.save(origin, destination, fromDate, toDate);
+            onChanged.run();
             HttpResponses.json(exchange, 200, ApiJson.trackedRoute(saved));
         } catch (SQLException e) {
             HttpResponses.json(exchange, 500, ApiJson.error("database error"));
@@ -128,7 +145,11 @@ final class TrackedRoutesHandler implements HttpHandler {
             return;
         }
         try {
-            int deletedRows = repository.delete(id) ? 1 : 0;
+            int deletedRows;
+            synchronized (dbLock) {
+                deletedRows = repository.delete(id) ? 1 : 0;
+            }
+            onChanged.run();
             HttpResponses.json(exchange, 200, ApiJson.deletedTrackedRoute(id, deletedRows));
         } catch (SQLException e) {
             HttpResponses.json(exchange, 500, ApiJson.error("database error"));

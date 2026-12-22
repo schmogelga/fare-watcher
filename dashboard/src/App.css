@@ -336,8 +336,15 @@ button:disabled {
 .collect-time-row {
   display: flex;
   gap: 0.5rem;
-  align-items: center;
-  justify-content: space-between;
+  align-items: end;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.collect-time-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 .collect-time-add {

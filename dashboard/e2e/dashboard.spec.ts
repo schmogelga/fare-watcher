@@ -70,10 +70,16 @@ async function mockCollectTimes(
 ) {
   await page.route('**/api/v1/collect-times**', async (route) => {
     if (route.request().method() === 'GET') {
+      const url = new URL(route.request().url())
+      const trackedRouteId = Number(url.searchParams.get('tracked_route_id') ?? '1')
+      const payload =
+        body && typeof body === 'object' && 'times' in (body as object)
+          ? { ...(body as object), tracked_route_id: trackedRouteId }
+          : body
       await route.fulfill({
         status,
         contentType: 'application/json',
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       })
       return
     }
@@ -849,23 +855,53 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     expect(historyUrls.filter((url) => url.includes('/v1/fares/history'))).toHaveLength(1)
   })
 
-  test('Control shows default Collect times, adds, removes, and rejects a duplicate', async ({
+  test('Control shows a selected tracking Collect times, adds, edits, removes, and keeps another tracking independent', async ({
     page,
   }) => {
-    let times = ['10:00', '16:00']
+    const secondRoute = {
+      id: 2,
+      origin: 'GRU',
+      destination: 'OPO',
+      from_date: '2027-11-01',
+      to_date: '2027-11-20',
+      created_at: '2026-12-22T14:00:00Z',
+    }
+    const timesByRoute: Record<number, string[]> = {
+      1: ['10:00', '16:00'],
+      2: ['10:00', '16:00'],
+    }
+    await mockTrackedRoutes(page, {
+      tracked_routes: [sampleTrackedRoute, secondRoute],
+    })
     await page.route('**/api/v1/collect-times**', async (route) => {
       const method = route.request().method()
+      const url = new URL(route.request().url())
+      const fromQuery = Number(url.searchParams.get('tracked_route_id') ?? '0')
+      const payload =
+        method === 'GET' || method === 'DELETE'
+          ? null
+          : (route.request().postDataJSON() as {
+              tracked_route_id?: number
+              time?: string
+              from?: string
+              to?: string
+            })
+      const trackedRouteId = payload?.tracked_route_id ?? fromQuery
+      const times = timesByRoute[trackedRouteId] ?? ['10:00', '16:00']
       if (method === 'GET') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+          body: JSON.stringify({
+            tracked_route_id: trackedRouteId,
+            timezone: 'America/Sao_Paulo',
+            times,
+          }),
         })
         return
       }
       if (method === 'POST') {
-        const payload = route.request().postDataJSON() as { time?: string }
-        const time = payload.time ?? ''
+        const time = payload?.time ?? ''
         if (times.includes(time)) {
           await route.fulfill({
             status: 400,
@@ -874,22 +910,60 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
           })
           return
         }
-        times = [...times, time].sort()
+        timesByRoute[trackedRouteId] = [...times, time].sort()
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+          body: JSON.stringify({
+            tracked_route_id: trackedRouteId,
+            timezone: 'America/Sao_Paulo',
+            times: timesByRoute[trackedRouteId],
+          }),
+        })
+        return
+      }
+      if (method === 'PATCH') {
+        const from = payload?.from ?? ''
+        const to = payload?.to ?? ''
+        if (!times.includes(from)) {
+          await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'time is not registered' }),
+          })
+          return
+        }
+        if (from !== to && times.includes(to)) {
+          await route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'time is already registered' }),
+          })
+          return
+        }
+        timesByRoute[trackedRouteId] = times.map((value) => (value === from ? to : value)).sort()
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            tracked_route_id: trackedRouteId,
+            timezone: 'America/Sao_Paulo',
+            times: timesByRoute[trackedRouteId],
+          }),
         })
         return
       }
       if (method === 'DELETE') {
-        const url = new URL(route.request().url())
         const time = url.searchParams.get('time') ?? ''
-        times = times.filter((value) => value !== time)
+        timesByRoute[trackedRouteId] = times.filter((value) => value !== time)
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ timezone: 'America/Sao_Paulo', times }),
+          body: JSON.stringify({
+            tracked_route_id: trackedRouteId,
+            timezone: 'America/Sao_Paulo',
+            times: timesByRoute[trackedRouteId],
+          }),
         })
         return
       }
@@ -897,19 +971,32 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     })
     await page.goto('/')
     await page.getByRole('tab', { name: 'Control' }).click()
-    await expect(page.getByTestId('collect-times-list')).toContainText('10:00')
-    await expect(page.getByTestId('collect-times-list')).toContainText('16:00')
+    await expect(page.getByTestId('collect-times-list')).toHaveCount(0)
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByTestId('collect-times-list')).toBeVisible()
+    await expect(page.getByTestId('collect-time-10:00')).toHaveValue('10:00')
+    await expect(page.getByTestId('collect-time-16:00')).toHaveValue('16:00')
     await page.getByTestId('collect-time-input').fill('12:30')
     await page.getByTestId('add-collect-time').click()
-    await expect(page.getByTestId('collect-times-list')).toContainText('12:30')
-    await page.getByTestId('remove-collect-time-12:30').click()
+    await expect(page.getByTestId('collect-time-12:30')).toHaveValue('12:30')
+    await page.getByTestId('collect-time-12:30').fill('13:15')
+    await page.getByTestId('save-collect-time-12:30').click()
+    await expect(page.getByTestId('collect-time-13:15')).toHaveValue('13:15')
     await expect(page.getByTestId('collect-time-12:30')).toHaveCount(0)
+    await page.getByTestId('remove-collect-time-13:15').click()
+    await expect(page.getByTestId('collect-time-13:15')).toHaveCount(0)
     await page.getByTestId('collect-time-input').fill('10:00')
     await page.getByTestId('add-collect-time').click()
     await expect(page.getByText('Could not update Collect times')).toBeVisible()
     await expect(page.getByTestId('status-error')).toContainText('already registered')
-    await expect(page.getByTestId('collect-times-list')).toContainText('10:00')
-    await expect(page.getByTestId('collect-times-list')).toContainText('16:00')
+    await page.getByRole('button', { name: 'GRU → OPO (2027-11-01 → 2027-11-20)' }).click()
+    await expect(page.getByTestId('collect-time-10:00')).toHaveValue('10:00')
+    await expect(page.getByTestId('collect-time-16:00')).toHaveValue('16:00')
+    await expect(page.getByTestId('collect-time-13:15')).toHaveCount(0)
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByTestId('collect-time-10:00')).toHaveValue('10:00')
+    await expect(page.getByTestId('collect-time-16:00')).toHaveValue('16:00')
+    await expect(page.getByTestId('collect-time-13:15')).toHaveCount(0)
   })
 
   test('T5 Control registers a tracked route and lists it', async ({ page }) => {

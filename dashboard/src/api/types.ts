@@ -103,6 +103,7 @@ export type FareDeleteResponse = {
 }
 
 export type CollectTimesResponse = {
+  tracked_route_id: number
   timezone: string
   times: string[]
 }

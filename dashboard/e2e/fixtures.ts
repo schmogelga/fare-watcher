@@ -33,6 +33,7 @@ export const emptyIncomingImport: IncomingImportResponse = {
 }
 
 export const defaultCollectTimes = {
+  tracked_route_id: 1,
   timezone: 'America/Sao_Paulo',
   times: ['10:00', '16:00'],
 }
