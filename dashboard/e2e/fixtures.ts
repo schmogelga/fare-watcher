@@ -32,6 +32,63 @@ export const emptyIncomingImport: IncomingImportResponse = {
   quarantined_files: 0,
 }
 
+export const sampleTrackedRoute = {
+  id: 1,
+  origin: 'POA',
+  destination: 'LIS',
+  from_date: '2027-09-10',
+  to_date: '2027-09-17',
+  created_at: '2026-12-22T13:00:00Z',
+}
+
+export const emptyTrackedRoutes = {
+  tracked_routes: [],
+}
+
+export const sampleTrackedRoutes = {
+  tracked_routes: [sampleTrackedRoute],
+}
+
+export const sampleCollectRuns = {
+  tracked_route_id: 1,
+  runs: [
+    {
+      id: 2,
+      origin: 'POA',
+      destination: 'LIS',
+      from_date: '2027-09-10',
+      to_date: '2027-09-17',
+      trigger: 'scheduled',
+      status: 'failed',
+      started_at: '2026-12-22T19:00:00Z',
+      finished_at: '2026-12-22T19:00:08Z',
+      collected_at: null,
+      error: 'Scraper process failed (exit 1): Scrape failed: Date calendar prices did not load',
+      scraper_log:
+        'POA-LIS 2027-09-10 2027-09-17 opened the page\nPOA-LIS 2027-09-10 2027-09-17 last completed step: prices did not appear\nPOA-LIS 2027-09-10 2027-09-17 error: Date calendar prices did not load',
+    },
+    {
+      id: 1,
+      origin: 'POA',
+      destination: 'LIS',
+      from_date: '2027-09-10',
+      to_date: '2027-09-17',
+      trigger: 'manual',
+      status: 'imported',
+      started_at: '2026-12-22T13:00:00Z',
+      finished_at: '2026-12-22T13:00:04Z',
+      collected_at: '2026-12-15T14:30:00Z',
+      error: null,
+      scraper_log: 'POA-LIS 2027-09-10 2027-09-17 opened the page\nPOA-LIS 2027-09-10 2027-09-17 kept 1 day',
+    },
+  ],
+}
+
+export const emptyCollectRuns = {
+  tracked_route_id: 1,
+  runs: [],
+}
+
 export const sampleDepartures: FareDeparturesResponse = {
   origin: 'POA',
   destination: 'LIS',

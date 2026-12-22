@@ -1,14 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   emptyCollections,
+  emptyCollectRuns,
   emptyHistory,
   emptyIncomingImport,
+  emptyTrackedRoutes,
   mixedColorDepartures,
   mixedColorHistory,
   rankedDepartures,
   rankedHistory,
   sampleAirports,
   sampleCollect,
+  sampleCollectRuns,
   sampleIncomingImport,
   sampleCollections,
   sampleDepartures,
@@ -17,6 +20,8 @@ import {
   samplePoaLisCollections,
   samplePoaLisRows,
   emptyPoaLisRows,
+  sampleTrackedRoute,
+  sampleTrackedRoutes,
 } from './fixtures'
 
 async function mockAirports(page: Page, body: unknown = sampleAirports, status = 200) {
@@ -57,13 +62,45 @@ async function mockImport(
   })
 }
 
+async function mockTrackedRoutes(
+  page: Page,
+  body: unknown = emptyTrackedRoutes,
+  status = 200,
+) {
+  await page.route('**/api/v1/tracked-routes**', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      })
+      return
+    }
+    await route.fallback()
+  })
+}
+
+async function mockCollectRuns(
+  page: Page,
+  body: unknown = emptyCollectRuns,
+  status = 200,
+) {
+  await page.route('**/api/v1/collect-runs**', async (route) => {
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    })
+  })
+}
+
 async function mockCollect(
   page: Page,
   body: unknown = sampleCollect,
   status = 200,
   delayMs = 0,
 ) {
-  await page.route('**/api/v1/collect**', async (route) => {
+  await page.route((url) => url.pathname === '/api/v1/collect', async (route) => {
     if (delayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, delayMs))
     }
@@ -160,6 +197,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
   test.beforeEach(async ({ page }) => {
     await mockAirports(page)
     await mockDepartures(page)
+    await mockTrackedRoutes(page)
   })
 
   test('C3 tabs and independent catalog typeahead', async ({ page }) => {
@@ -765,5 +803,99 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Results' }).click()
     await expect(page.getByTestId('fare-chart')).toBeVisible()
     expect(historyUrls.filter((url) => url.includes('/v1/fares/history'))).toHaveLength(1)
+  })
+
+  test('T5 Control registers a tracked route and lists it', async ({ page }) => {
+    let registered = false
+    await page.route('**/api/v1/tracked-routes**', async (route) => {
+      if (route.request().method() === 'POST') {
+        registered = true
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(sampleTrackedRoute),
+        })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(registered ? sampleTrackedRoutes : emptyTrackedRoutes),
+      })
+    })
+    await mockCollectRuns(page, emptyCollectRuns)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByText('No tracked routes yet')).toBeVisible()
+    await page.getByRole('button', { name: 'Register for tracking' }).click()
+    await expect(page.getByText('Route registered for tracking')).toBeVisible()
+    await expect(page.getByTestId('tracked-routes-list')).toContainText('POA → LIS')
+    await expect(page.getByText('No Collect runs for this route')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Import incoming snapshots' })).toBeEnabled()
+  })
+
+  test('T5 selecting a tracked route lists Collect runs and opens the scraper log', async ({
+    page,
+  }) => {
+    await mockTrackedRoutes(page, sampleTrackedRoutes)
+    await mockCollectRuns(page, sampleCollectRuns)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByTestId('collect-runs-list')).toBeVisible()
+    await expect(page.getByTestId('collect-runs-list')).toContainText('scheduled')
+    await expect(page.getByTestId('collect-runs-list')).toContainText('failed')
+    await expect(page.getByTestId('collect-runs-list')).toContainText('manual')
+    await expect(page.getByTestId('collect-runs-list')).toContainText('imported')
+    await page.getByRole('button', { name: 'Show log' }).first().click()
+    await expect(page.getByTestId('scraper-log')).toContainText('prices did not appear')
+    await expect(page.getByTestId('scraper-log')).toContainText('Date calendar prices did not load')
+  })
+
+  test('T5 empty Collect-run list is clear', async ({ page }) => {
+    await mockTrackedRoutes(page, sampleTrackedRoutes)
+    await mockCollectRuns(page, emptyCollectRuns)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByText('No Collect runs for this route')).toBeVisible()
+  })
+
+  test('T5 tracked-route list API error is clear', async ({ page }) => {
+    await mockTrackedRoutes(page, { error: 'database error' }, 500)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByText('Could not load tracked routes')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('database error')
+  })
+
+  test('T5 Collect-run list API error is clear', async ({ page }) => {
+    await mockTrackedRoutes(page, sampleTrackedRoutes)
+    await mockCollectRuns(page, { error: 'database error' }, 500)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByText('Could not load Collect runs')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('database error')
+  })
+
+  test('T5 Results and Registros keep independent route state after tracking', async ({
+    page,
+  }) => {
+    await mockTrackedRoutes(page, sampleTrackedRoutes)
+    await mockCollectRuns(page, emptyCollectRuns)
+    await mockCollections(page, () => sampleCollections)
+    await page.goto('/')
+    await chooseAirport(page, 'Results origin airport', 'porto alegre', 'POA — Porto Alegre')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await chooseAirport(page, 'Control origin airport', 'OPO', 'OPO — Porto')
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.getByLabel('Results origin airport')).toHaveValue('POA — Porto Alegre')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByLabel('Registros origin airport')).toHaveValue('')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByLabel('Control origin airport')).toHaveValue('OPO — Porto')
   })
 })
