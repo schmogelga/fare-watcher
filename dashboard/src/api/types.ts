@@ -76,6 +76,21 @@ export type FareCollectionsResponse = {
   collections: FareCollection[]
 }
 
+export type FareCollectionRow = {
+  departure_date: string
+  price: number
+  currency: string
+}
+
+export type FareCollectionRowsResponse = {
+  source: string
+  origin: string
+  destination: string
+  trip_type: string
+  collected_at: string
+  rows: FareCollectionRow[]
+}
+
 export type ApiErrorBody = {
   error: string
 }
