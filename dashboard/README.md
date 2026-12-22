@@ -1,9 +1,10 @@
 # Fare Watcher — Dashboard
 
-Vite + React + TypeScript UI with two tabs:
+Vite + React + TypeScript UI with three tabs:
 
 - **Results** — catalog route, inclusive departure window, **Load history**, Recharts lines, cheapest departure / best-buy highlights, empty and API error states.
 - **Control** — independent catalog route and window, then **Collect fares** (`POST /v1/collect`). After a successful collect, open Results, select that route and window, and load history.
+- **Registros** — stored fare collections from Core, optional catalog route filter, **Open** for one collection’s rows, and confirmed clears for one collection, one route, or all fare prices.
 
 ## Prerequisites
 
@@ -36,6 +37,10 @@ npm run test:all
 3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive window that covers fixture dates `2027-09-10` and `2027-09-17` (defaults `2027-09-10` → `2027-09-17`).
 4. Click **Collect fares**. Wait for **Collection finished**.
 5. Open **Results**, select the same route and window, click **Load history**.
+6. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
+7. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.
+
+Clearing stored prices does not delete airports. Snapshot files under `data/snapshots/` stay where they are.
 
 Collect stays disabled for unknown airports, an inverted range, or while a collect is running. Fixture prices are route-agnostic until live scrape exists.
 
@@ -51,3 +56,7 @@ Endpoints used by the UI (see [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yam
 - `POST /v1/collect`
 - `GET /v1/fares/departures?origin=&destination=`
 - `GET /v1/fares/history?origin=&destination=&departure_date=`
+- `GET /v1/collections` and `GET /v1/collections?origin=&destination=`
+- `GET /v1/collections/rows?source=&origin=&destination=&trip_type=&collected_at=`
+- `DELETE /v1/collections?source=&origin=&destination=&trip_type=&collected_at=`
+- `DELETE /v1/fares?origin=&destination=` and `DELETE /v1/fares`
