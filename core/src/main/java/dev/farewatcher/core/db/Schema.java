@@ -1,10 +1,14 @@
 package dev.farewatcher.core.db;
 
 /**
- * SQLite DDL for raw fare points (M2) and the airport catalog (C1).
+ * SQLite DDL for raw fare points (M2), the airport catalog (C1), and tracked routes (T1).
  *
  * <p>Fare-points idempotent key: one observation per source/route/trip/collection
  * instant/departure. Re-import of the same logical snapshot therefore inserts zero new rows.
+ *
+ * <p>Tracked routes store origin, destination, and the inclusive departure window that was
+ * registered. The same origin-destination pair may appear more than once with different
+ * windows. The stored window stays on those calendar dates.
  */
 public final class Schema {
 
@@ -34,6 +38,17 @@ public final class Schema {
             CREATE TABLE IF NOT EXISTS airports (
               iata TEXT PRIMARY KEY,
               city TEXT NOT NULL
+            )
+            """;
+
+    public static final String TRACKED_ROUTES = """
+            CREATE TABLE IF NOT EXISTS tracked_routes (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              origin TEXT NOT NULL,
+              destination TEXT NOT NULL,
+              from_date TEXT NOT NULL,
+              to_date TEXT NOT NULL,
+              created_at TEXT NOT NULL
             )
             """;
 
