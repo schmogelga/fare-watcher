@@ -283,4 +283,25 @@ button:disabled {
 .collections-table button {
   padding: 0.35rem 0.7rem;
   font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.records-clear-actions {
+  margin-top: 0.25rem;
+}
+
+button.danger {
+  background: #9b2c2c;
+  color: #fff;
+}
+
+.clear-confirm h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  color: var(--text-h);
+}
+
+.clear-confirm p {
+  margin: 0 0 1rem;
+  color: var(--text);
 }

@@ -91,6 +91,10 @@ export type FareCollectionRowsResponse = {
   rows: FareCollectionRow[]
 }
 
+export type FareDeleteResponse = {
+  deleted_rows: number
+}
+
 export type ApiErrorBody = {
   error: string
 }

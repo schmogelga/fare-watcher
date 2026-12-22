@@ -3,6 +3,7 @@ import type {
   FareCollection,
   FareCollectionRowsResponse,
   FareCollectionsResponse,
+  FareDeleteResponse,
 } from './types'
 
 export type CollectionsQuery = {
@@ -126,4 +127,81 @@ export async function fetchCollectionRows(
   }
 
   return JSON.parse(text) as FareCollectionRowsResponse
+}
+
+async function deleteJson(url: string, init?: RequestInit): Promise<FareDeleteResponse> {
+  let response: Response
+  try {
+    response = await fetch(url, {
+      ...init,
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch (cause) {
+    throw new FareApiError(0, cause instanceof Error ? cause.message : 'Network error')
+  }
+
+  const text = await response.text()
+  if (!response.ok) {
+    let message = text
+    try {
+      const parsed = JSON.parse(text) as { error?: string }
+      if (parsed.error) {
+        message = parsed.error
+      }
+    } catch {
+      // keep raw text
+    }
+    throw new FareApiError(response.status, message)
+  }
+
+  return JSON.parse(text) as FareDeleteResponse
+}
+
+export function buildDeleteCollectionUrl(
+  identity: CollectionIdentity,
+  base = apiBaseUrl(),
+): string {
+  return buildCollectionRowsUrl(identity, base).replace('/v1/collections/rows?', '/v1/collections?')
+}
+
+export function buildDeleteFaresUrl(
+  query: CollectionsQuery = {},
+  base = apiBaseUrl(),
+): string {
+  const origin = query.origin?.trim().toUpperCase() ?? ''
+  const destination = query.destination?.trim().toUpperCase() ?? ''
+  if (origin.length === 0 && destination.length === 0) {
+    return `${base}/v1/fares`
+  }
+  const params = new URLSearchParams()
+  if (origin.length > 0) {
+    params.set('origin', origin)
+  }
+  if (destination.length > 0) {
+    params.set('destination', destination)
+  }
+  return `${base}/v1/fares?${params.toString()}`
+}
+
+export async function deleteCollection(
+  identity: CollectionIdentity,
+  init?: RequestInit,
+): Promise<FareDeleteResponse> {
+  return deleteJson(buildDeleteCollectionUrl(identity), init)
+}
+
+export async function deleteRouteFares(
+  origin: string,
+  destination: string,
+  init?: RequestInit,
+): Promise<FareDeleteResponse> {
+  return deleteJson(buildDeleteFaresUrl({ origin, destination }), init)
+}
+
+export async function deleteAllFares(init?: RequestInit): Promise<FareDeleteResponse> {
+  return deleteJson(buildDeleteFaresUrl(), init)
 }

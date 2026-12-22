@@ -72,6 +72,10 @@ async function mockCollections(
       await route.fallback()
       return
     }
+    if (route.request().method() !== 'GET') {
+      await route.fallback()
+      return
+    }
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -86,6 +90,10 @@ async function mockCollectionRows(
   status = 200,
 ) {
   await page.route('**/api/v1/collections/rows**', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback()
+      return
+    }
     const url = new URL(route.request().url())
     await route.fulfill({
       status,
@@ -93,6 +101,27 @@ async function mockCollectionRows(
       body: JSON.stringify(resolveBody(url)),
     })
   })
+}
+
+async function mockDeletes(
+  page: Page,
+  onDelete: (request: { method: string; url: URL }) => { status?: number; body: unknown },
+) {
+  const fulfillDelete = async (route: Parameters<Parameters<Page['route']>[1]>[0]) => {
+    if (route.request().method() !== 'DELETE') {
+      await route.fallback()
+      return
+    }
+    const url = new URL(route.request().url())
+    const result = onDelete({ method: 'DELETE', url })
+    await route.fulfill({
+      status: result.status ?? 200,
+      contentType: 'application/json',
+      body: JSON.stringify(result.body),
+    })
+  }
+  await page.route('**/api/v1/collections**', fulfillDelete)
+  await page.route((url) => url.pathname === '/api/v1/fares', fulfillDelete)
 }
 
 async function chooseAirport(page: Page, fieldLabel: string, query: string, optionName: string) {
@@ -327,7 +356,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(table).toContainText('POA → LIS')
     await expect(table).toContainText('2026-12-11T12:00:00Z')
     await expect(table).toContainText('3')
-    await expect(page.getByRole('button', { name: /delete|clear this|clear all/i })).toHaveCount(0)
+    await expect(page.getByTestId('clear-this-route')).toBeDisabled()
+    await expect(page.getByTestId('clear-all-fares')).toBeEnabled()
 
     await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
     await chooseAirport(page, 'Registros destination airport', 'Lisbon', 'LIS — Lisbon')
@@ -376,7 +406,6 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.goto('/')
     await page.getByRole('tab', { name: 'Registros' }).click()
     await expect(page.getByTestId('collections-table')).toBeVisible()
-    await expect(page.getByRole('button', { name: /delete|clear this|clear all/i })).toHaveCount(0)
 
     await page.getByTestId('open-collection-OPO-GRU-2026-12-12T09:00:00Z').click()
     const rows = page.getByTestId('collection-rows')
@@ -411,5 +440,175 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('collection-rows')).toHaveCount(0)
     await expect(page.getByTestId('collections-table')).toContainText('OPO → GRU')
     await expect(page.locator('#panel-records')).not.toContainText('1750')
+  })
+
+  test('R6 cancel leaves Core uncalled and the list unchanged', async ({ page }) => {
+    const deleteUrls: string[] = []
+    await mockCollections(page)
+    await mockDeletes(page, ({ url }) => {
+      deleteUrls.push(url.toString())
+      return { body: { deleted_rows: 2 } }
+    })
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByTestId('collections-table')).toContainText('OPO → GRU')
+
+    await page.getByTestId('clear-collection-OPO-GRU-2026-12-12T09:00:00Z').click()
+    const confirm = page.getByTestId('clear-confirm')
+    await expect(confirm).toBeVisible()
+    await expect(confirm).toContainText('Clear this collection OPO → GRU at 2026-12-12T09:00:00Z')
+    await expect(confirm).toContainText('Snapshot files')
+    await page.getByTestId('clear-confirm-cancel').click()
+    await expect(page.getByTestId('clear-confirm')).toHaveCount(0)
+    await expect(page.getByTestId('collections-table')).toContainText('OPO → GRU')
+    await expect(page.getByTestId('collections-table')).toContainText('POA → LIS')
+    expect(deleteUrls).toHaveLength(0)
+
+    await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
+    await chooseAirport(page, 'Registros destination airport', 'Lisbon', 'LIS — Lisbon')
+    await page.getByTestId('clear-this-route').click()
+    await expect(page.getByTestId('clear-confirm')).toContainText('Clear this route POA → LIS')
+    await page.getByTestId('clear-confirm-cancel').click()
+    expect(deleteUrls).toHaveLength(0)
+
+    await page.getByTestId('clear-all-fares').click()
+    await expect(page.getByTestId('clear-confirm')).toContainText('Clear all fare prices')
+    await expect(page.getByTestId('clear-confirm')).toContainText('Snapshot files')
+    await page.getByTestId('clear-confirm-cancel').click()
+    await expect(page.getByTestId('collections-table')).toContainText('POA → LIS')
+    expect(deleteUrls).toHaveLength(0)
+  })
+
+  test('R6 confirm clears a collection, a route, and all fare prices', async ({ page }) => {
+    let collectionsBody = sampleCollections
+    const deleteUrls: string[] = []
+    await mockCollections(page, () => collectionsBody)
+    await mockDeletes(page, ({ url }) => {
+      deleteUrls.push(`${url.pathname}?${url.searchParams.toString()}`)
+      if (url.pathname.endsWith('/v1/collections')) {
+        collectionsBody = samplePoaLisCollections
+        return { body: { deleted_rows: 2 } }
+      }
+      if (url.searchParams.get('origin') === 'POA') {
+        collectionsBody = emptyCollections
+        return { body: { deleted_rows: 3 } }
+      }
+      collectionsBody = emptyCollections
+      return { body: { deleted_rows: 5 } }
+    })
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByTestId('clear-this-route')).toBeDisabled()
+
+    await page.getByTestId('clear-collection-OPO-GRU-2026-12-12T09:00:00Z').click()
+    await page.getByTestId('clear-confirm-submit').click()
+    await expect(page.getByText('Fare prices cleared')).toBeVisible()
+    await expect(page.getByTestId('collections-table')).not.toContainText('OPO → GRU')
+    await expect(page.getByTestId('collections-table')).toContainText('POA → LIS')
+    expect(deleteUrls[0]).toContain('/v1/collections?')
+    expect(deleteUrls[0]).toContain('origin=OPO')
+    expect(deleteUrls[0]).toContain('collected_at=2026-12-12T09%3A00%3A00Z')
+
+    await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
+    await chooseAirport(page, 'Registros destination airport', 'Lisbon', 'LIS — Lisbon')
+    await expect(page.getByTestId('clear-this-route')).toBeEnabled()
+    await page.getByTestId('clear-this-route').click()
+    await page.getByTestId('clear-confirm-submit').click()
+    await expect(page.getByTestId('status-empty')).toContainText('No stored collections')
+    expect(deleteUrls[1]).toContain('/v1/fares?')
+    expect(deleteUrls[1]).toContain('origin=POA')
+    expect(deleteUrls[1]).toContain('destination=LIS')
+
+    collectionsBody = sampleCollections
+    await page.getByTestId('clear-records-filter').click()
+    await expect(page.getByTestId('collections-table')).toContainText('OPO → GRU')
+    await page.getByTestId('clear-all-fares').click()
+    await page.getByTestId('clear-confirm-submit').click()
+    await expect(page.getByTestId('status-empty')).toContainText('No stored collections')
+    expect(deleteUrls[2]).toMatch(/\/v1\/fares\?$/)
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.getByLabel('Results origin airport')).toBeVisible()
+    await chooseAirport(page, 'Results origin airport', 'GRU', 'GRU — Sao Paulo')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByLabel('Control origin airport')).toBeVisible()
+    await chooseAirport(page, 'Control destination airport', 'Lisbon', 'LIS — Lisbon')
+  })
+
+  test('R6 reloads Results when the cleared route is on the chart', async ({ page }) => {
+    let remaining = true
+    const historyUrls: string[] = []
+    await mockCollections(page, () => (remaining ? samplePoaLisCollections : emptyCollections))
+    await mockDeletes(page, () => {
+      remaining = false
+      return { body: { deleted_rows: 3 } }
+    })
+    await page.route('**/api/v1/fares/departures**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          remaining
+            ? sampleDepartures
+            : { origin: 'POA', destination: 'LIS', departure_dates: [] },
+        ),
+      })
+    })
+    await page.route('**/api/v1/fares/history**', async (route) => {
+      historyUrls.push(route.request().url())
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(sampleHistory),
+      })
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Load history' }).click()
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    expect(historyUrls).toHaveLength(1)
+
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
+    await chooseAirport(page, 'Registros destination airport', 'Lisbon', 'LIS — Lisbon')
+    await page.getByTestId('clear-this-route').click()
+    await page.getByTestId('clear-confirm-submit').click()
+    await expect(page.getByText('Fare prices cleared')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.locator('#panel-results').getByTestId('status-empty')).toBeVisible()
+    await expect(page.locator('#panel-results').getByTestId('status-empty')).toContainText(
+      'No fare history',
+    )
+    await expect(page.getByTestId('fare-chart')).toHaveCount(0)
+  })
+
+  test('R6 leaves Results unchanged when a different route is cleared', async ({ page }) => {
+    const historyUrls: string[] = []
+    await mockCollections(page)
+    await mockHistory(page, sampleHistory)
+    await mockDeletes(page, ({ url }) => {
+      historyUrls.push(`delete:${url.pathname}`)
+      return { body: { deleted_rows: 2 } }
+    })
+    await page.route('**/api/v1/fares/history**', async (route) => {
+      historyUrls.push(route.request().url())
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(sampleHistory),
+      })
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Load history' }).click()
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await page.getByTestId('clear-collection-OPO-GRU-2026-12-12T09:00:00Z').click()
+    await page.getByTestId('clear-confirm-submit').click()
+    await expect(page.getByText('Fare prices cleared')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    expect(historyUrls.filter((url) => url.includes('/v1/fares/history'))).toHaveLength(1)
   })
 })
