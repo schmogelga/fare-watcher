@@ -9,16 +9,20 @@ import {
   fetchCollections,
 } from './api/collections'
 import { postCollect } from './api/collect'
+import { fetchCollectRuns } from './api/collectRuns'
 import { postIncomingImport } from './api/incomingImport'
+import { fetchTrackedRoutes, postTrackedRoute } from './api/trackedRoutes'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
 import type {
   Airport,
   CollectImportedResponse,
+  CollectRun,
   IncomingImportResponse,
   FareCollection,
   FareCollectionRow,
   FareHistoryResponse,
+  TrackedRoute,
 } from './api/types'
 import { isKnownRoute } from './catalog'
 import { ClearConfirm, type ClearSlice } from './components/ClearConfirm'
@@ -56,6 +60,26 @@ type ImportState =
   | { status: 'running' }
   | { status: 'success'; data: IncomingImportResponse }
   | { status: 'error'; message: string }
+
+type TrackedRoutesState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; routes: TrackedRoute[] }
+  | { status: 'empty' }
+  | { status: 'error'; message: string }
+
+type RegisterState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'success'; route: TrackedRoute }
+  | { status: 'error'; message: string }
+
+type CollectRunsState =
+  | { status: 'idle' }
+  | { status: 'loading'; route: TrackedRoute }
+  | { status: 'ready'; route: TrackedRoute; runs: CollectRun[] }
+  | { status: 'empty'; route: TrackedRoute }
+  | { status: 'error'; route: TrackedRoute; message: string }
 
 type RecordsState =
   | { status: 'idle' }
@@ -147,6 +171,14 @@ function App() {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
   const [importState, setImportState] = useState<ImportState>({ status: 'idle' })
+  const [trackedRoutesState, setTrackedRoutesState] = useState<TrackedRoutesState>({
+    status: 'idle',
+  })
+  const [registerState, setRegisterState] = useState<RegisterState>({ status: 'idle' })
+  const [selectedTrackedRoute, setSelectedTrackedRoute] = useState<TrackedRoute | null>(null)
+  const [collectRunsState, setCollectRunsState] = useState<CollectRunsState>({ status: 'idle' })
+  const [openedRunId, setOpenedRunId] = useState<number | null>(null)
+  const [trackedRoutesReload, setTrackedRoutesReload] = useState(0)
   const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
   const [rowsState, setRowsState] = useState<RowsState>({ status: 'idle' })
   const [clearState, setClearState] = useState<ClearState>({ status: 'idle' })
@@ -350,9 +382,79 @@ function App() {
 
   const controlWindowReady = isValidInclusiveRange(controlRange)
   const controlRouteKnown = isKnownRoute(airports, controlOrigin, controlDestination)
-  const controlBusy = collectState.status === 'running' || importState.status === 'running'
+  const controlBusy =
+    collectState.status === 'running' ||
+    importState.status === 'running' ||
+    registerState.status === 'running'
   const canCollect = controlRouteKnown && controlWindowReady && !controlBusy
   const canImport = !controlBusy
+  const canRegister = controlRouteKnown && controlWindowReady && !controlBusy
+
+  useEffect(() => {
+    if (tab !== 'control') {
+      return
+    }
+    let cancelled = false
+    setTrackedRoutesState({ status: 'loading' })
+    fetchTrackedRoutes()
+      .then((routes) => {
+        if (cancelled) {
+          return
+        }
+        if (routes.length === 0) {
+          setTrackedRoutesState({ status: 'empty' })
+        } else {
+          setTrackedRoutesState({ status: 'ready', routes })
+        }
+        setSelectedTrackedRoute((current) => {
+          if (!current) {
+            return current
+          }
+          return routes.find((route) => route.id === current.id) ?? null
+        })
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setTrackedRoutesState({ status: 'error', message: apiErrorMessage(caught) })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, trackedRoutesReload])
+
+  useEffect(() => {
+    if (!selectedTrackedRoute) {
+      setCollectRunsState({ status: 'idle' })
+      setOpenedRunId(null)
+      return
+    }
+    let cancelled = false
+    setCollectRunsState({ status: 'loading', route: selectedTrackedRoute })
+    fetchCollectRuns(selectedTrackedRoute.id)
+      .then((runs) => {
+        if (cancelled) {
+          return
+        }
+        if (runs.length === 0) {
+          setCollectRunsState({ status: 'empty', route: selectedTrackedRoute })
+        } else {
+          setCollectRunsState({ status: 'ready', route: selectedTrackedRoute, runs })
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) {
+          setCollectRunsState({
+            status: 'error',
+            route: selectedTrackedRoute,
+            message: apiErrorMessage(caught),
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedTrackedRoute, collectState, importState])
 
   async function runCollect() {
     if (!canCollect) {
@@ -370,6 +472,31 @@ function App() {
     } catch (caught: unknown) {
       setCollectState({ status: 'error', message: apiErrorMessage(caught) })
     }
+  }
+
+  async function runRegisterTrackedRoute() {
+    if (!canRegister) {
+      return
+    }
+    setRegisterState({ status: 'running' })
+    try {
+      const route = await postTrackedRoute({
+        origin: controlOrigin,
+        destination: controlDestination,
+        from_date: controlRange.start,
+        to_date: controlRange.end,
+      })
+      setRegisterState({ status: 'success', route })
+      setTrackedRoutesReload((value) => value + 1)
+      setSelectedTrackedRoute(route)
+    } catch (caught: unknown) {
+      setRegisterState({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
+
+  function selectTrackedRoute(route: TrackedRoute) {
+    setOpenedRunId(null)
+    setSelectedTrackedRoute(route)
   }
 
   async function runIncomingImport() {
@@ -626,6 +753,155 @@ function App() {
           <StatusMessage kind="error" title="Could not import incoming snapshots">
             {importState.message}
           </StatusMessage>
+        ) : null}
+
+        <div className="controls tracked-routes">
+          <p className="hint" data-testid="tracked-routes-hint">
+            Register the Control route and departure window for tracking. Core Collects each
+            registered route at 10:00 and 16:00 America/Sao_Paulo while serve is running. The
+            stored window stays on those dates.
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              data-testid="register-tracked-route"
+              disabled={!canRegister}
+              onClick={() => {
+                void runRegisterTrackedRoute()
+              }}
+            >
+              {registerState.status === 'running' ? 'Registering…' : 'Register for tracking'}
+            </button>
+          </div>
+        </div>
+
+        {registerState.status === 'success' ? (
+          <StatusMessage kind="info" title="Route registered for tracking">
+            Tracking {registerState.route.origin} → {registerState.route.destination} (
+            {registerState.route.from_date} → {registerState.route.to_date}).
+          </StatusMessage>
+        ) : null}
+
+        {registerState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not register tracked route">
+            {registerState.message}
+          </StatusMessage>
+        ) : null}
+
+        {trackedRoutesState.status === 'loading' ? (
+          <StatusMessage kind="info" title="Loading tracked routes">
+            Core is listing registered routes.
+          </StatusMessage>
+        ) : null}
+
+        {trackedRoutesState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not load tracked routes">
+            {trackedRoutesState.message}
+          </StatusMessage>
+        ) : null}
+
+        {trackedRoutesState.status === 'empty' ? (
+          <StatusMessage kind="empty" title="No tracked routes yet">
+            Register the Control route and window to track it. Collect fares and Import incoming
+            snapshots stay available.
+          </StatusMessage>
+        ) : null}
+
+        {trackedRoutesState.status === 'ready' ? (
+          <section className="collections-panel" data-testid="tracked-routes-list">
+            <h2>Tracked routes</h2>
+            <ul className="tracked-route-list">
+              {trackedRoutesState.routes.map((route) => (
+                <li key={route.id}>
+                  <button
+                    type="button"
+                    className={
+                      selectedTrackedRoute?.id === route.id
+                        ? 'tracked-route selected'
+                        : 'tracked-route'
+                    }
+                    aria-pressed={selectedTrackedRoute?.id === route.id}
+                    onClick={() => selectTrackedRoute(route)}
+                  >
+                    {route.origin} → {route.destination} ({route.from_date} → {route.to_date})
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {collectRunsState.status === 'loading' ? (
+          <StatusMessage kind="info" title="Loading Collect runs">
+            Core is listing Collect runs for {collectRunsState.route.origin} →{' '}
+            {collectRunsState.route.destination}.
+          </StatusMessage>
+        ) : null}
+
+        {collectRunsState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not load Collect runs">
+            {collectRunsState.message}
+          </StatusMessage>
+        ) : null}
+
+        {collectRunsState.status === 'empty' ? (
+          <StatusMessage kind="empty" title="No Collect runs for this route">
+            Manual Collect fares and scheduled Collects for {collectRunsState.route.origin} →{' '}
+            {collectRunsState.route.destination} ({collectRunsState.route.from_date} →{' '}
+            {collectRunsState.route.to_date}) will appear here, including failures. Incoming-folder
+            imports stay out of this list.
+          </StatusMessage>
+        ) : null}
+
+        {collectRunsState.status === 'ready' ? (
+          <section className="collections-panel" data-testid="collect-runs-list">
+            <h2>
+              Collect runs for {collectRunsState.route.origin} → {collectRunsState.route.destination}{' '}
+              ({collectRunsState.route.from_date} → {collectRunsState.route.to_date})
+            </h2>
+            <table className="collections-table">
+              <thead>
+                <tr>
+                  <th>Started</th>
+                  <th>Trigger</th>
+                  <th>Status</th>
+                  <th>Collected at</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {collectRunsState.runs.map((run) => (
+                  <tr key={run.id}>
+                    <td>{run.started_at}</td>
+                    <td>{run.trigger}</td>
+                    <td>{run.status}</td>
+                    <td>{run.collected_at ?? '—'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenedRunId((current) => (current === run.id ? null : run.id))
+                        }
+                      >
+                        {openedRunId === run.id ? 'Hide log' : 'Show log'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {openedRunId != null
+              ? collectRunsState.runs
+                  .filter((run) => run.id === openedRunId)
+                  .map((run) => (
+                    <div key={run.id} className="scraper-log" data-testid="scraper-log">
+                      <h3>Scraper log</h3>
+                      {run.error ? <p className="hint">{run.error}</p> : null}
+                      <pre>{run.scraper_log.trim() ? run.scraper_log : 'No scraper log for this run.'}</pre>
+                    </div>
+                  ))
+              : null}
+          </section>
         ) : null}
       </div>
 

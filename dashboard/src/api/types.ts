@@ -102,6 +102,46 @@ export type FareDeleteResponse = {
   deleted_rows: number
 }
 
+export type TrackedRoute = {
+  id: number
+  origin: string
+  destination: string
+  from_date: string
+  to_date: string
+  created_at: string
+}
+
+export type TrackedRoutesResponse = {
+  tracked_routes: TrackedRoute[]
+}
+
+export type TrackedRouteRequest = {
+  origin: string
+  destination: string
+  from_date: string
+  to_date: string
+}
+
+export type CollectRun = {
+  id: number
+  origin: string
+  destination: string
+  from_date: string
+  to_date: string
+  trigger: 'manual' | 'scheduled' | string
+  status: 'imported' | 'quarantined' | 'failed' | string
+  started_at: string
+  finished_at: string
+  collected_at: string | null
+  error: string | null
+  scraper_log: string
+}
+
+export type CollectRunsResponse = {
+  tracked_route_id: number
+  runs: CollectRun[]
+}
+
 export type ApiErrorBody = {
   error: string
 }
