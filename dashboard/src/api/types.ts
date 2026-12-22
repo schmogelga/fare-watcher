@@ -62,6 +62,20 @@ export type AirportsResponse = {
   airports: Airport[]
 }
 
+export type FareCollection = {
+  origin: string
+  destination: string
+  collected_at: string
+  source: string
+  trip_type: string
+  price_count: number
+  departure_dates: string[]
+}
+
+export type FareCollectionsResponse = {
+  collections: FareCollection[]
+}
+
 export type ApiErrorBody = {
   error: string
 }
