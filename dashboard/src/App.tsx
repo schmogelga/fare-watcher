@@ -13,6 +13,7 @@ import {
   deleteCollectTime,
   fetchCollectTimes,
   normalizeCollectTime,
+  patchCollectTime,
   postCollectTime,
 } from './api/collectTimes'
 import {
@@ -79,9 +80,9 @@ type ImportState =
 
 type CollectTimesState =
   | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ready'; timezone: string; times: string[] }
-  | { status: 'error'; message: string }
+  | { status: 'loading'; trackedRouteId: number }
+  | { status: 'ready'; trackedRouteId: number; timezone: string; times: string[] }
+  | { status: 'error'; trackedRouteId: number; message: string }
 
 type CollectTimesMutationState =
   | { status: 'idle' }
@@ -241,6 +242,7 @@ function App() {
     status: 'idle',
   })
   const [newCollectTime, setNewCollectTime] = useState('12:00')
+  const [collectTimeEdits, setCollectTimeEdits] = useState<Record<string, string>>({})
   const [trackedRoutesState, setTrackedRoutesState] = useState<TrackedRoutesState>({
     status: 'idle',
   })
@@ -470,30 +472,41 @@ function App() {
   const canRegister = controlRouteKnown && controlWindowReady && !controlBusy
 
   useEffect(() => {
-    if (tab !== 'control') {
+    if (tab !== 'control' || !selectedTrackedRoute) {
+      setCollectTimesState({ status: 'idle' })
+      setCollectTimesMutation({ status: 'idle' })
+      setCollectTimeEdits({})
       return
     }
     let cancelled = false
-    setCollectTimesState({ status: 'loading' })
-    fetchCollectTimes()
+    const trackedRouteId = selectedTrackedRoute.id
+    setCollectTimesState({ status: 'loading', trackedRouteId })
+    setCollectTimesMutation({ status: 'idle' })
+    fetchCollectTimes(trackedRouteId)
       .then((body) => {
         if (!cancelled) {
           setCollectTimesState({
             status: 'ready',
+            trackedRouteId,
             timezone: body.timezone,
             times: body.times,
           })
+          setCollectTimeEdits(Object.fromEntries(body.times.map((time) => [time, time])))
         }
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
-          setCollectTimesState({ status: 'error', message: apiErrorMessage(caught) })
+          setCollectTimesState({
+            status: 'error',
+            trackedRouteId,
+            message: apiErrorMessage(caught),
+          })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [tab])
+  }, [tab, selectedTrackedRoute])
 
   useEffect(() => {
     if (tab !== 'control') {
@@ -663,7 +676,20 @@ function App() {
     }
   }
 
+  function applyCollectTimes(body: { tracked_route_id: number; timezone: string; times: string[] }) {
+    setCollectTimesState({
+      status: 'ready',
+      trackedRouteId: body.tracked_route_id,
+      timezone: body.timezone,
+      times: body.times,
+    })
+    setCollectTimeEdits(Object.fromEntries(body.times.map((time) => [time, time])))
+  }
+
   async function runAddCollectTime() {
+    if (!selectedTrackedRoute) {
+      return
+    }
     const time = normalizeCollectTime(newCollectTime)
     if (!time) {
       setCollectTimesMutation({ status: 'error', message: 'Enter a time as HH:mm.' })
@@ -671,22 +697,48 @@ function App() {
     }
     setCollectTimesMutation({ status: 'running' })
     try {
-      const body = await postCollectTime(time)
-      setCollectTimesState({ status: 'ready', timezone: body.timezone, times: body.times })
+      const body = await postCollectTime(selectedTrackedRoute.id, time)
+      applyCollectTimes(body)
       setCollectTimesMutation({ status: 'success', message: `Added ${time} ${body.timezone}.` })
     } catch (caught: unknown) {
       setCollectTimesMutation({ status: 'error', message: apiErrorMessage(caught) })
     }
   }
 
-  async function runRemoveCollectTime(time: string) {
-    if (collectTimesState.status !== 'ready' || collectTimesState.times.length <= 1) {
+  async function runEditCollectTime(from: string) {
+    if (!selectedTrackedRoute || collectTimesState.status !== 'ready') {
+      return
+    }
+    const to = normalizeCollectTime(collectTimeEdits[from] ?? from)
+    if (!to) {
+      setCollectTimesMutation({ status: 'error', message: 'Enter a time as HH:mm.' })
       return
     }
     setCollectTimesMutation({ status: 'running' })
     try {
-      const body = await deleteCollectTime(time)
-      setCollectTimesState({ status: 'ready', timezone: body.timezone, times: body.times })
+      const body = await patchCollectTime(selectedTrackedRoute.id, from, to)
+      applyCollectTimes(body)
+      setCollectTimesMutation({
+        status: 'success',
+        message: `Changed ${from} to ${to} ${body.timezone}.`,
+      })
+    } catch (caught: unknown) {
+      setCollectTimesMutation({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
+
+  async function runRemoveCollectTime(time: string) {
+    if (
+      !selectedTrackedRoute ||
+      collectTimesState.status !== 'ready' ||
+      collectTimesState.times.length <= 1
+    ) {
+      return
+    }
+    setCollectTimesMutation({ status: 'running' })
+    try {
+      const body = await deleteCollectTime(selectedTrackedRoute.id, time)
+      applyCollectTimes(body)
       setCollectTimesMutation({ status: 'success', message: `Removed ${time} ${body.timezone}.` })
     } catch (caught: unknown) {
       setCollectTimesMutation({ status: 'error', message: apiErrorMessage(caught) })
@@ -949,86 +1001,14 @@ function App() {
           </StatusMessage>
         ) : null}
 
-        <div className="controls collect-times">
-          <p className="hint" data-testid="collect-times-hint">
-            Collect times are shared by every tracked route. They use HH:mm in America/Sao_Paulo.
-            Until a time is saved, the defaults are 10:00 and 16:00. Add a time or remove one.
-            At least one time stays. A duplicate time is rejected.
-          </p>
-          {collectTimesState.status === 'loading' ? (
-            <StatusMessage kind="info" title="Loading Collect times">
-              Core is listing the shared Collect times.
-            </StatusMessage>
-          ) : null}
-          {collectTimesState.status === 'error' ? (
-            <StatusMessage kind="error" title="Could not load Collect times">
-              {collectTimesState.message}
-            </StatusMessage>
-          ) : null}
-          {collectTimesState.status === 'ready' ? (
-            <section className="collections-panel" data-testid="collect-times-list">
-              <h2>Collect times ({collectTimesState.timezone})</h2>
-              <ul className="collect-time-list">
-                {collectTimesState.times.map((time) => (
-                  <li key={time} className="collect-time-row">
-                    <span data-testid={`collect-time-${time}`}>{time}</span>
-                    <button
-                      type="button"
-                      className="danger"
-                      data-testid={`remove-collect-time-${time}`}
-                      disabled={
-                        controlBusy || collectTimesState.times.length <= 1
-                      }
-                      onClick={() => {
-                        void runRemoveCollectTime(time)
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="collect-time-add">
-                <label>
-                  Add Collect time
-                  <input
-                    type="time"
-                    data-testid="collect-time-input"
-                    value={newCollectTime}
-                    onChange={(event) => setNewCollectTime(event.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  data-testid="add-collect-time"
-                  disabled={controlBusy || newCollectTime.trim().length === 0}
-                  onClick={() => {
-                    void runAddCollectTime()
-                  }}
-                >
-                  {collectTimesMutation.status === 'running' ? 'Saving…' : 'Add time'}
-                </button>
-              </div>
-            </section>
-          ) : null}
-          {collectTimesMutation.status === 'success' ? (
-            <StatusMessage kind="info" title="Collect times updated">
-              {collectTimesMutation.message}
-            </StatusMessage>
-          ) : null}
-          {collectTimesMutation.status === 'error' ? (
-            <StatusMessage kind="error" title="Could not update Collect times">
-              {collectTimesMutation.message}
-            </StatusMessage>
-          ) : null}
-        </div>
-
         <div className="controls tracked-routes">
           <p className="hint" data-testid="tracked-routes-hint">
-            Register the Control route and departure window for tracking. Core Collects each
-            registered route at every saved Collect time while serve is running. The stored
-            window stays on those dates. Delete tracking removes only that registration
-            and stops future scheduled Collect. Collected fares and Collect runs stay.
+            Register the Control route and departure window for tracking. A new tracking
+            starts with 10:00 and 16:00 America/Sao_Paulo. Select a tracked route to see
+            and edit its Collect times. Core Collects a tracked route only at that route’s
+            saved times while serve is running. The stored window stays on those dates.
+            Delete tracking removes only that registration and stops future scheduled
+            Collect. Collected fares and Collect runs stay.
           </p>
           <div className="actions">
             <button
@@ -1132,6 +1112,104 @@ function App() {
               ))}
             </ul>
           </section>
+        ) : null}
+
+        {selectedTrackedRoute ? (
+          <div className="controls collect-times">
+            <p className="hint" data-testid="collect-times-hint">
+              Collect times for {selectedTrackedRoute.origin} → {selectedTrackedRoute.destination}{' '}
+              ({selectedTrackedRoute.from_date} → {selectedTrackedRoute.to_date}) use HH:mm in
+              America/Sao_Paulo. Add a time, edit an existing time, or remove one. At least one
+              time stays. A duplicate time on this tracking is rejected.
+            </p>
+            {collectTimesState.status === 'loading' ? (
+              <StatusMessage kind="info" title="Loading Collect times">
+                Core is listing Collect times for this tracking.
+              </StatusMessage>
+            ) : null}
+            {collectTimesState.status === 'error' ? (
+              <StatusMessage kind="error" title="Could not load Collect times">
+                {collectTimesState.message}
+              </StatusMessage>
+            ) : null}
+            {collectTimesState.status === 'ready' ? (
+              <section className="collections-panel" data-testid="collect-times-list">
+                <h2>Collect times ({collectTimesState.timezone})</h2>
+                <ul className="collect-time-list">
+                  {collectTimesState.times.map((time) => (
+                    <li key={time} className="collect-time-row">
+                      <label>
+                        Collect time
+                        <input
+                          type="time"
+                          data-testid={`collect-time-${time}`}
+                          value={collectTimeEdits[time] ?? time}
+                          onChange={(event) =>
+                            setCollectTimeEdits((current) => ({
+                              ...current,
+                              [time]: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        data-testid={`save-collect-time-${time}`}
+                        disabled={controlBusy}
+                        onClick={() => {
+                          void runEditCollectTime(time)
+                        }}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        data-testid={`remove-collect-time-${time}`}
+                        disabled={controlBusy || collectTimesState.times.length <= 1}
+                        onClick={() => {
+                          void runRemoveCollectTime(time)
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="collect-time-add">
+                  <label>
+                    Add Collect time
+                    <input
+                      type="time"
+                      data-testid="collect-time-input"
+                      value={newCollectTime}
+                      onChange={(event) => setNewCollectTime(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="add-collect-time"
+                    disabled={controlBusy || newCollectTime.trim().length === 0}
+                    onClick={() => {
+                      void runAddCollectTime()
+                    }}
+                  >
+                    {collectTimesMutation.status === 'running' ? 'Saving…' : 'Add time'}
+                  </button>
+                </div>
+              </section>
+            ) : null}
+            {collectTimesMutation.status === 'success' ? (
+              <StatusMessage kind="info" title="Collect times updated">
+                {collectTimesMutation.message}
+              </StatusMessage>
+            ) : null}
+            {collectTimesMutation.status === 'error' ? (
+              <StatusMessage kind="error" title="Could not update Collect times">
+                {collectTimesMutation.message}
+              </StatusMessage>
+            ) : null}
+          </div>
         ) : null}
 
         {collectRunHistoryState.status === 'error' ? (
