@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import + T2). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -407,6 +407,72 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/tracked-routes:
+    get:
+      operationId: getTrackedRoutes
+      summary: List registered tracked routes
+      description: |
+        Returns every tracked route in registration order. An empty database returns an empty
+        `tracked_routes` list. Each row stores origin, destination, and the inclusive departure
+        window saved at registration. The stored window stays on those calendar dates.
+      responses:
+        "200":
+          description: Tracked routes in registration order; empty list when none are registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackedRoutesResponse"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: postTrackedRoute
+      summary: Register a tracked route
+      description: |
+        Saves origin, destination, and the inclusive one-way departure window. The same
+        origin-destination pair may be registered more than once with different windows.
+        Origin and destination must be 3-letter IATA codes present in the airport catalog.
+        `from_date` must be on or before `to_date`. Unregister, pause, and edit are not in this pass.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackedRouteRequest"
+      responses:
+        "200":
+          description: Route registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackedRoute"
+        "400":
+          description: Missing or invalid origin, destination, catalog airport, or date window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/airports:
     get:
       operationId: getAirports
@@ -485,6 +551,52 @@ components:
           type: number
         currency:
           type: string
+    TrackedRouteRequest:
+      type: object
+      required: [origin, destination, from_date, to_date]
+      properties:
+        origin:
+          type: string
+          example: POA
+        destination:
+          type: string
+          example: LIS
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+    TrackedRoute:
+      type: object
+      required: [id, origin, destination, from_date, to_date, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        origin:
+          type: string
+          example: POA
+        destination:
+          type: string
+          example: LIS
+        from_date:
+          type: string
+          format: date
+        to_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          description: Registration instant (ISO-8601)
+    TrackedRoutesResponse:
+      type: object
+      required: [tracked_routes]
+      properties:
+        tracked_routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackedRoute"
     Airport:
       type: object
       required: [iata, city]
