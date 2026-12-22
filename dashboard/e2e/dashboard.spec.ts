@@ -198,6 +198,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await mockAirports(page)
     await mockDepartures(page)
     await mockTrackedRoutes(page)
+    await mockCollectRuns(page)
   })
 
   test('C3 tabs and independent catalog typeahead', async ({ page }) => {
@@ -900,7 +901,46 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Control' }).click()
     await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
     await expect(page.getByText('Could not load Collect runs')).toBeVisible()
-    await expect(page.getByTestId('status-error')).toContainText('database error')
+    await expect(page.getByText('Could not load Collect runs').locator('..')).toContainText(
+      'database error',
+    )
+  })
+
+  test('Control deletes a tracking and keeps Collect-run history', async ({ page }) => {
+    let registered = true
+    await page.route('**/api/v1/tracked-routes**', async (route) => {
+      if (route.request().method() === 'DELETE') {
+        registered = false
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ id: 1, deleted_rows: 1 }),
+        })
+        return
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(registered ? sampleTrackedRoutes : emptyTrackedRoutes),
+      })
+    })
+    await mockCollectRuns(page, sampleCollectRuns)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'POA → LIS (2027-09-10 → 2027-09-17)' }).click()
+    await expect(page.getByTestId('collect-runs-list')).toContainText('imported')
+    await page.getByTestId('delete-tracking-1').click()
+    await expect(page.getByTestId('delete-tracking-confirm')).toContainText('Collected fares')
+    await page.getByTestId('delete-tracking-cancel').click()
+    await expect(page.getByTestId('tracked-routes-list')).toContainText('POA → LIS')
+    await page.getByTestId('delete-tracking-1').click()
+    await page.getByTestId('delete-tracking-submit').click()
+    await expect(page.getByText('Tracking deleted')).toBeVisible()
+    await expect(page.getByText('No tracked routes yet')).toBeVisible()
+    await expect(page.getByTestId('collect-run-history')).toContainText('POA → LIS')
+    await expect(page.getByTestId('collect-runs-list')).toContainText('imported')
+    await page.getByRole('button', { name: 'Show log' }).nth(1).click()
+    await expect(page.getByTestId('scraper-log')).toContainText('kept 1 day')
   })
 
   test('T5 Results and Registros keep independent route state after tracking', async ({

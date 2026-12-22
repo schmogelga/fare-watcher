@@ -332,11 +332,21 @@ button:disabled {
   gap: 0.5rem;
 }
 
+.tracked-route-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
 .tracked-route {
   width: 100%;
   text-align: left;
   background: var(--chip-bg);
   color: var(--text-h);
+}
+
+.tracked-route-row .tracked-route {
+  flex: 1;
 }
 
 .tracked-route.selected {

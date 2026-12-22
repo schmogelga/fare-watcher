@@ -73,7 +73,7 @@ Then in the browser:
 1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
 2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed. On failure, Control shows the Core error and the last lines from `data/logs/scraper.log`.
    To import JSON snapshots already sitting in `data/snapshots/incoming/`, click **Import incoming snapshots**. Core imports every JSON file in that folder on the `serve` connection: valid files move to `processed/`, invalid files move to `quarantine/`, and re-import stays idempotent. Control then shows how many files imported, how many rows were inserted, and how many files were quarantined. An empty incoming folder is a success with zero files.
-   To track that Control route, click **Register for tracking**. The same origin–destination pair may be registered again with a different window. Select a registered route to list its Collect runs, including manual Collect fares, scheduled Collects, and failures. **Show log** opens that run’s saved scraper log. Incoming-folder imports stay out of this list.
+   To track that Control route, click **Register for tracking**. The same origin–destination pair may be registered again with a different window. Select a registered route to list its Collect runs, including manual Collect fares, scheduled Collects, and failures. **Show log** opens that run’s saved scraper log. Incoming-folder imports stay out of this list. **Delete tracking** removes only that registration after confirmation and stops future scheduled Collect for it. Collected fares, Results history, and Collect runs with saved scraper logs stay. After a tracking is deleted, Control still lists those Collect runs under **Collect-run history**.
 3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart, cheapest-departure highlight, and departure-date colors use stored departure dates inside that window.
 4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
 5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
@@ -109,7 +109,7 @@ Keep Core `serve` running if you want scheduled Collect. While `serve` is up, Co
 
 Scheduled Collect uses the same path as **Collect fares**: Core starts the scraper CLI without `--fixture`, the CLI writes a snapshot, and Core imports it on the `serve` connection. Live search stays anonymous, with no credentials and no paid API. Automated tests stay on stub or fixture scrapers and do not hit the live site. Snapshot schema v1 is unchanged.
 
-A slot that passes while `serve` is down is skipped. Core does not Collect that missed slot later. Manual Collect fares and scheduled Collects both appear on the selected route’s list, with the saved scraper log for success and failure. Every Collect run is kept.
+A slot that passes while `serve` is down is skipped. Core does not Collect that missed slot later. Manual Collect fares and scheduled Collects both appear on the selected route’s list, with the saved scraper log for success and failure. Every Collect run is kept. Deleting a tracking removes only that registration; imported fares and Collect-run history stay.
 
 The M6.5 cron example in [`scraper/README.md`](./scraper/README.md) is a separate CLI dry-run. Do not use `scripts/scrape-and-import.sh` as the tracking runner while `serve` holds SQLite.
 
@@ -178,7 +178,10 @@ cd core
 # POST http://127.0.0.1:8080/v1/collect
 # POST http://127.0.0.1:8080/v1/import
 # GET|POST http://127.0.0.1:8080/v1/tracked-routes
+# DELETE http://127.0.0.1:8080/v1/tracked-routes?id=1
 # GET http://127.0.0.1:8080/v1/collect-runs?tracked_route_id=1
+# GET http://127.0.0.1:8080/v1/collect-runs?origin=POA&destination=LIS&from_date=2027-09-10&to_date=2027-09-17
+# GET http://127.0.0.1:8080/v1/collect-runs
 # GET http://127.0.0.1:8080/openapi.yaml
 ```
 
@@ -188,7 +191,7 @@ Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schem
 
 ### Dashboard (`dashboard/`)
 
-Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest-departure highlight, departure-date colors, empty and API error states), **Control** (same selectors, then **Collect fares**, **Import incoming snapshots**, **Register for tracking**, the tracked-route list, and Collect-run logs), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
+Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest-departure highlight, departure-date colors, empty and API error states), **Control** (same selectors, then **Collect fares**, **Import incoming snapshots**, **Register for tracking**, the tracked-route list, **Delete tracking**, and Collect-run logs), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
 
 ```bash
 cd dashboard

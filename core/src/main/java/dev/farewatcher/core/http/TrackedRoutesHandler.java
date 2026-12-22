@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpExchange;
@@ -16,8 +18,8 @@ import dev.farewatcher.core.db.TrackedRouteRepository;
 /**
  * {@code GET /v1/tracked-routes} — registered tracked routes in registration order.
  * {@code POST /v1/tracked-routes} — register origin, destination, and departure window.
- *
- * <p>Unregister, pause, and edit stay out of this pass.
+ * {@code DELETE /v1/tracked-routes} — remove one registration. Collect runs, fare points,
+ * airports, and snapshot files stay. Pause and edit stay out of this pass.
  */
 final class TrackedRoutesHandler implements HttpHandler {
 
@@ -37,6 +39,10 @@ final class TrackedRoutesHandler implements HttpHandler {
         }
         if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
             register(exchange);
+            return;
+        }
+        if ("DELETE".equalsIgnoreCase(exchange.getRequestMethod())) {
+            delete(exchange);
             return;
         }
         HttpResponses.methodNotAllowed(exchange);
@@ -104,6 +110,37 @@ final class TrackedRoutesHandler implements HttpHandler {
         } catch (SQLException e) {
             HttpResponses.json(exchange, 500, ApiJson.error("database error"));
         }
+    }
+
+    private void delete(HttpExchange exchange) throws IOException {
+        Map<String, List<String>> query =
+                FareHistoryHandler.parseQuery(exchange.getRequestURI().getRawQuery());
+        String rawId = first(query, "id");
+        if (rawId == null || rawId.isBlank()) {
+            HttpResponses.badRequest(exchange, "query parameter 'id' is required");
+            return;
+        }
+        long id;
+        try {
+            id = Long.parseLong(rawId.trim());
+        } catch (NumberFormatException e) {
+            HttpResponses.badRequest(exchange, "id must be an integer");
+            return;
+        }
+        try {
+            int deletedRows = repository.delete(id) ? 1 : 0;
+            HttpResponses.json(exchange, 200, ApiJson.deletedTrackedRoute(id, deletedRows));
+        } catch (SQLException e) {
+            HttpResponses.json(exchange, 500, ApiJson.error("database error"));
+        }
+    }
+
+    private static String first(Map<String, List<String>> query, String key) {
+        List<String> values = query.get(key);
+        if (values == null || values.isEmpty()) {
+            return null;
+        }
+        return values.get(0);
     }
 
     private boolean catalogContains(String iata) throws SQLException {

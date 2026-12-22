@@ -18,6 +18,8 @@ import java.util.Optional;
  * <p>The same origin-destination pair may be saved more than once when the windows differ,
  * or even when they match: each save is a separate row. The stored window is the calendar
  * dates given at insert; this store does not roll those dates forward.
+ *
+ * <p>Deleting a registration removes only that row. Collect runs and fare points stay.
  */
 public final class TrackedRouteRepository {
 
@@ -35,6 +37,11 @@ public final class TrackedRouteRepository {
     private static final String FIND = """
             SELECT id, origin, destination, from_date, to_date, created_at
             FROM tracked_routes
+            WHERE id = ?
+            """;
+
+    private static final String DELETE = """
+            DELETE FROM tracked_routes
             WHERE id = ?
             """;
 
@@ -93,6 +100,17 @@ public final class TrackedRouteRepository {
                 }
                 return Optional.of(read(rs));
             }
+        }
+    }
+
+    /**
+     * Removes one tracked-route registration. Collect runs, fare points, and airports stay.
+     * Returns {@code true} when a row was deleted.
+     */
+    public boolean delete(long id) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
+            statement.setLong(1, id);
+            return statement.executeUpdate() > 0;
         }
     }
 
