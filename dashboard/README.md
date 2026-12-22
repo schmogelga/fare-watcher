@@ -3,7 +3,7 @@
 Vite + React + TypeScript UI with three tabs:
 
 - **Results** — catalog route, inclusive departure window, **Load history**, Recharts lines, cheapest-departure highlight, departure-date colors from the loaded history, empty and API error states.
-- **Control** — independent catalog route and window, then **Collect fares** (`POST /v1/collect`). **Import incoming snapshots** (`POST /v1/import`) imports every JSON snapshot currently in the Core incoming folder and shows imported files, inserted rows, and quarantined files. An empty incoming folder is a success with zero files. After a successful collect or import, open Results, select that route and window, and load history.
+- **Control** — independent catalog route and window, then **Collect fares** (`POST /v1/collect`). **Import incoming snapshots** (`POST /v1/import`) imports every JSON snapshot currently in the Core incoming folder and shows imported files, inserted rows, and quarantined files. An empty incoming folder is a success with zero files. **Register for tracking** (`POST /v1/tracked-routes`) saves the Control route and window. Select a tracked route to list its Collect runs (`GET /v1/collect-runs?tracked_route_id=`) and open one run’s scraper log. After a successful collect or import, open Results, select that route and window, and load history.
 - **Registros** — stored fare collections from Core, optional catalog route filter, **Open** for one collection’s rows, and confirmed clears for one collection, one route, or all fare prices.
 
 ## Prerequisites
@@ -38,9 +38,10 @@ npm run test:all
 3. Keep or choose catalog airports (defaults `POA` → `LIS`) and an inclusive one-way window.
 4. Click **Collect fares**. Core waits up to **180 seconds**. Wait for **Collection finished**, or read the error if the live collect failed. On failure, Control shows the Core error and the last scraper log lines.
 5. To import JSON snapshots already in the Core incoming folder, click **Import incoming snapshots**. Control shows imported files, inserted rows, and quarantined files. An empty folder is a success with zero files.
-6. Open **Results**, select the same route and window, click **Load history**. After history loads, Results colors each departure date from that series: blue for up to 3 dates that contain the single lowest observed price, green for up to 5 dates with the lowest average prices, and red for up to 5 dates with the highest average prices. A date that qualifies for more than one color is blue first, then green, then red. Ties use the earliest departure date. Chart lines use those same criteria colors; every other departure date is a white line. Core still returns best-buy moments on the history API; the dashboard no longer shows that highlight.
-7. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
-8. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.
+6. Click **Register for tracking** to save the Control route and window. Select the registered route to see Collect runs after a Collect. **Show log** opens that run’s scraper log. Keep Core `serve` running for the 10:00 and 16:00 America/Sao_Paulo scheduled Collects.
+7. Open **Results**, select the same route and window, click **Load history**. After history loads, Results colors each departure date from that series: blue for up to 3 dates that contain the single lowest observed price, green for up to 5 dates with the lowest average prices, and red for up to 5 dates with the highest average prices. A date that qualifies for more than one color is blue first, then green, then red. Ties use the earliest departure date. Chart lines use those same criteria colors; every other departure date is a white line. Core still returns best-buy moments on the history API; the dashboard no longer shows that highlight.
+8. Open **Registros**. The list shows the collection just imported. Click **Open** to see that collection’s departure dates, prices, and currencies.
+9. Click **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Read the confirm, which names the slice. **Cancel** leaves the list unchanged. **Confirm** deletes the slice in Core and reloads the list. **Clear this route** stays disabled until this tab’s filter has origin and destination.
 
 Clearing stored prices does not delete airports. Snapshot files under `data/snapshots/` stay where they are.
 
@@ -59,6 +60,8 @@ Endpoints used by the UI (see [`../docs/openapi-v0.yaml`](../docs/openapi-v0.yam
 - `GET /v1/airports`
 - `POST /v1/collect`
 - `POST /v1/import`
+- `GET /v1/tracked-routes` and `POST /v1/tracked-routes`
+- `GET /v1/collect-runs?tracked_route_id=`
 - `GET /v1/fares/departures?origin=&destination=`
 - `GET /v1/fares/history?origin=&destination=&departure_date=`
 - `GET /v1/collections` and `GET /v1/collections?origin=&destination=`

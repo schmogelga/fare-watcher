@@ -54,6 +54,10 @@ Core waits up to **180 seconds** for the scraper process. A timeout returns `504
 
 Collect starts the CLI with origin, destination, dates, `--out-dir`, and `--log-file`. Omitting `--fixture` selects the live Google Flights date-calendar path. Pass `--fixture` on the CLI (or start `serve` with `--node /bin/bash --scraper src/test/resources/collect/fixture-cli-scraper.sh` from `core/`) for offline collect. A live collect can fail if the site does not show calendar prices.
 
+Each Collect attempt is stored as a run with trigger `manual` or `scheduled`, status, and the filtered scraper log from that run. `GET /v1/tracked-routes` lists registered routes. `POST /v1/tracked-routes` registers origin, destination, and the inclusive window. `GET /v1/collect-runs?tracked_route_id=` lists that route’s runs, newest first.
+
+While `serve` is running, Core Collects every registered route at **10:00** and **16:00 America/Sao_Paulo**, sequentially in registration order, through the same Collect path. Keep `serve` up for those slots. A missed slot is skipped. Scheduled Collect omits `--fixture`, matching Control **Collect fares**.
+
 ## Incoming import
 
 `POST /v1/import` imports every JSON snapshot currently in `--incoming` on the `serve` SQLite connection. It uses the same rules as CLI `import`: valid files move to `--processed`, invalid files move to `--quarantine`, and re-import stays idempotent. Existing files in processed or quarantine stay in place. An empty incoming folder returns `200` with `imported_files`, `inserted_rows`, and `quarantined_files` all `0`.
