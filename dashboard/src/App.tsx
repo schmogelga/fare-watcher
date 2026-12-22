@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { fetchAirports } from './api/airports'
+import { postCollect } from './api/collect'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
-import type { Airport, FareHistoryResponse } from './api/types'
+import type { Airport, CollectImportedResponse, FareHistoryResponse } from './api/types'
+import { isKnownRoute } from './catalog'
 import { DateRangePicker } from './components/DateRangePicker'
 import { FareChart } from './components/FareChart'
 import { InsightsPanel } from './components/InsightsPanel'
@@ -22,6 +24,12 @@ type LoadState =
   | { status: 'ready'; data: FareHistoryResponse }
   | { status: 'error'; message: string }
   | { status: 'empty'; data: FareHistoryResponse }
+
+type CollectState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'success'; data: CollectImportedResponse }
+  | { status: 'error'; message: string }
 
 type TabId = 'results' | 'control'
 
@@ -65,6 +73,7 @@ function App() {
   const [controlDestination, setControlDestination] = useState('LIS')
   const [controlRange, setControlRange] = useState<DateRange>(DEFAULT_RANGE)
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
+  const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
 
   useEffect(() => {
     let cancelled = false
@@ -128,6 +137,27 @@ function App() {
   }
 
   const controlWindowReady = isValidInclusiveRange(controlRange)
+  const controlRouteKnown = isKnownRoute(airports, controlOrigin, controlDestination)
+  const canCollect =
+    controlRouteKnown && controlWindowReady && collectState.status !== 'running'
+
+  async function runCollect() {
+    if (!canCollect) {
+      return
+    }
+    setCollectState({ status: 'running' })
+    try {
+      const data = await postCollect({
+        origin: controlOrigin,
+        destination: controlDestination,
+        from_date: controlRange.start,
+        to_date: controlRange.end,
+      })
+      setCollectState({ status: 'success', data })
+    } catch (caught: unknown) {
+      setCollectState({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -255,7 +285,13 @@ function App() {
         aria-labelledby="tab-control"
         hidden={tab !== 'control'}
       >
-        <div className="controls">
+        <form
+          className="controls"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void runCollect()
+          }}
+        >
           <RouteForm
             idPrefix="Control"
             origin={controlOrigin}
@@ -263,18 +299,52 @@ function App() {
             airports={airports}
             onOriginChange={setControlOrigin}
             onDestinationChange={setControlDestination}
+            disabled={collectState.status === 'running'}
           />
           <DateRangePicker
             idPrefix="Control"
             range={controlRange}
             onChange={setControlRange}
+            disabled={collectState.status === 'running'}
           />
           <p className="hint" data-testid="collection-window">
             {controlWindowReady
               ? `Collection window: ${controlRange.start} → ${controlRange.end}. This collection route is independent of the Results query.`
               : 'Set an inclusive departure window for collection. This collection route is independent of the Results query.'}
           </p>
-        </div>
+          <div className="actions">
+            <button type="submit" disabled={!canCollect}>
+              {collectState.status === 'running' ? 'Collecting…' : 'Collect fares'}
+            </button>
+            {!controlRouteKnown ? (
+              <p className="hint" data-testid="unknown-airport-hint">
+                Choose origin and destination from the airport catalog.
+              </p>
+            ) : null}
+          </div>
+        </form>
+
+        {collectState.status === 'running' ? (
+          <StatusMessage kind="info" title="Collecting fares">
+            Starting the fixture scraper for {controlOrigin} → {controlDestination} (
+            {controlRange.start} → {controlRange.end}).
+          </StatusMessage>
+        ) : null}
+
+        {collectState.status === 'success' ? (
+          <StatusMessage kind="info" title="Collection finished">
+            Imported {collectState.data.inserted_rows} new fare row(s) for {collectState.data.origin}{' '}
+            → {collectState.data.destination} ({collectState.data.from_date} →{' '}
+            {collectState.data.to_date}). Open Results, select that route and window, then load
+            history.
+          </StatusMessage>
+        ) : null}
+
+        {collectState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not collect fares">
+            {collectState.message}
+          </StatusMessage>
+        ) : null}
       </div>
     </div>
   )

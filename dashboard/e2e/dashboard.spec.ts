@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { emptyHistory, sampleAirports, sampleDepartures, sampleHistory } from './fixtures'
+import {
+  emptyHistory,
+  sampleAirports,
+  sampleCollect,
+  sampleDepartures,
+  sampleHistory,
+} from './fixtures'
 
 async function mockAirports(page: Page, body: unknown = sampleAirports, status = 200) {
   await page.route('**/api/v1/airports**', async (route) => {
@@ -13,6 +19,24 @@ async function mockAirports(page: Page, body: unknown = sampleAirports, status =
 
 async function mockDepartures(page: Page, body: unknown = sampleDepartures, status = 200) {
   await page.route('**/api/v1/fares/departures**', async (route) => {
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    })
+  })
+}
+
+async function mockCollect(
+  page: Page,
+  body: unknown = sampleCollect,
+  status = 200,
+  delayMs = 0,
+) {
+  await page.route('**/api/v1/collect**', async (route) => {
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -39,7 +63,7 @@ async function chooseAirport(page: Page, fieldLabel: string, query: string, opti
   await expect(input).toHaveValue(optionName)
 }
 
-test.describe('Fare Watcher dashboard (M5 + C3 + C4)', () => {
+test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
   test.beforeEach(async ({ page }) => {
     await mockAirports(page)
     await mockDepartures(page)
@@ -172,5 +196,67 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4)', () => {
 
     await expect(page.getByTestId('status-error')).toBeVisible()
     await expect(page.getByTestId('status-error')).toContainText('Could not reach the Core API')
+  })
+
+  test('C6 collect shows progress then success and Results can load history', async ({ page }) => {
+    await mockCollect(page, sampleCollect, 200, 400)
+    await mockHistory(page, sampleHistory)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
+
+    await page.getByRole('button', { name: 'Collect fares' }).click()
+    await expect(page.getByRole('button', { name: 'Collecting…' })).toBeDisabled()
+    await expect(page.getByText('Collecting fares')).toBeVisible()
+
+    await expect(page.getByText('Collection finished')).toBeVisible()
+    await expect(page.getByText('Imported 2 new fare row(s)')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Results' }).click()
+    await chooseAirport(page, 'Results origin airport', 'POA', 'POA — Porto Alegre')
+    await chooseAirport(page, 'Results destination airport', 'LIS', 'LIS — Lisbon')
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
+    await page.getByLabel('Results departure window end').fill('2027-09-17')
+    await page.getByRole('button', { name: 'Load history' }).click()
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+  })
+
+  test('C6 collect failure is shown on the Control tab', async ({ page }) => {
+    await mockCollect(page, { error: 'Scraper path not found: /missing/cli.js' }, 503)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByRole('button', { name: 'Collect fares' }).click()
+
+    await expect(page.getByText('Could not collect fares')).toBeVisible()
+    await expect(page.getByTestId('status-error')).toContainText('API error (503)')
+    await expect(page.getByTestId('status-error')).toContainText('Scraper path not found')
+  })
+
+  test('C6 collect is blocked for inverted range, unknown airports, and in-flight runs', async ({
+    page,
+  }) => {
+    await mockCollect(page, sampleCollect, 200, 800)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+
+    await page.getByLabel('Control departure window start').fill('2027-09-20')
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
+
+    await page.getByLabel('Control departure window start').fill('2027-09-10')
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
+
+    await page.getByRole('button', { name: 'Collect fares' }).click()
+    await expect(page.getByRole('button', { name: 'Collecting…' })).toBeDisabled()
+    await expect(page.getByText('Collection finished')).toBeVisible()
+  })
+
+  test('C6 collect stays disabled when the catalog does not contain the route', async ({
+    page,
+  }) => {
+    await mockAirports(page, { airports: [{ iata: 'OPO', city: 'Porto' }] })
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await expect(page.getByTestId('unknown-airport-hint')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
   })
 })

@@ -36,6 +36,23 @@ export type FareDeparturesResponse = {
   departure_dates: string[]
 }
 
+export type CollectRequest = {
+  origin: string
+  destination: string
+  from_date: string
+  to_date: string
+}
+
+export type CollectImportedResponse = {
+  status: 'imported'
+  origin: string
+  destination: string
+  from_date: string
+  to_date: string
+  inserted_rows: number
+  snapshot: string
+}
+
 export type Airport = {
   iata: string
   city: string
