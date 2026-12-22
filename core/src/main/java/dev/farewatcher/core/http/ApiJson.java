@@ -68,6 +68,31 @@ final class ApiJson {
         return body;
     }
 
+    static Map<String, Object> collectImported(CollectService.CollectOutcome outcome) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "imported");
+        body.put("origin", outcome.origin());
+        body.put("destination", outcome.destination());
+        body.put("from_date", outcome.fromDate());
+        body.put("to_date", outcome.toDate());
+        body.put("inserted_rows", outcome.importResult().insertedRows());
+        body.put("snapshot", outcome.importResult().destinationFile().toString());
+        return body;
+    }
+
+    static Map<String, Object> collectQuarantined(CollectService.CollectOutcome outcome) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "snapshot validation failed");
+        body.put("status", "quarantined");
+        body.put("origin", outcome.origin());
+        body.put("destination", outcome.destination());
+        body.put("from_date", outcome.fromDate());
+        body.put("to_date", outcome.toDate());
+        body.put("snapshot", outcome.importResult().destinationFile().toString());
+        body.put("errors", outcome.importResult().errors());
+        return body;
+    }
+
     static Map<String, Object> error(String message) {
         return Map.of("error", message);
     }
