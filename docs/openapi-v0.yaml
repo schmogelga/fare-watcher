@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3 + incoming import). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -377,6 +377,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/import:
+    post:
+      operationId: postImport
+      summary: Import every JSON snapshot currently in the incoming folder
+      description: |
+        Imports each JSON snapshot file in the Core incoming folder on the serve database,
+        using the same rules as the CLI `import` command: valid files move to `processed/`,
+        invalid files move to `quarantine/`, and re-import stays idempotent.
+        Files already in `processed/` or `quarantine/` stay in place. Non-JSON files are skipped.
+        An empty incoming folder returns HTTP 200 with zero counts.
+        Quarantined files are included in the 200 payload.
+      responses:
+        "200":
+          description: Incoming folder processed, including the empty-folder case
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncomingImportResponse"
+        "405":
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Import or database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/airports:
     get:
       operationId: getAirports
@@ -612,6 +642,22 @@ components:
         snapshot:
           type: string
           description: Path of the imported file under processed/
+    IncomingImportResponse:
+      type: object
+      required: [status, imported_files, inserted_rows, quarantined_files]
+      properties:
+        status:
+          type: string
+          example: imported
+        imported_files:
+          type: integer
+          description: Valid snapshot files moved to processed/
+        inserted_rows:
+          type: integer
+          description: New fare_points rows inserted
+        quarantined_files:
+          type: integer
+          description: Invalid snapshot files moved to quarantine/
     CollectQuarantinedResponse:
       type: object
       required: [error, status, snapshot, errors]

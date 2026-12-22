@@ -9,11 +9,13 @@ import {
   fetchCollections,
 } from './api/collections'
 import { postCollect } from './api/collect'
+import { postIncomingImport } from './api/incomingImport'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
 import type {
   Airport,
   CollectImportedResponse,
+  IncomingImportResponse,
   FareCollection,
   FareCollectionRow,
   FareHistoryResponse,
@@ -46,6 +48,12 @@ type CollectState =
   | { status: 'idle' }
   | { status: 'running' }
   | { status: 'success'; data: CollectImportedResponse }
+  | { status: 'error'; message: string }
+
+type ImportState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'success'; data: IncomingImportResponse }
   | { status: 'error'; message: string }
 
 type RecordsState =
@@ -137,6 +145,7 @@ function App() {
   const [recordsDestination, setRecordsDestination] = useState('')
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
+  const [importState, setImportState] = useState<ImportState>({ status: 'idle' })
   const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
   const [rowsState, setRowsState] = useState<RowsState>({ status: 'idle' })
   const [clearState, setClearState] = useState<ClearState>({ status: 'idle' })
@@ -340,8 +349,9 @@ function App() {
 
   const controlWindowReady = isValidInclusiveRange(controlRange)
   const controlRouteKnown = isKnownRoute(airports, controlOrigin, controlDestination)
-  const canCollect =
-    controlRouteKnown && controlWindowReady && collectState.status !== 'running'
+  const controlBusy = collectState.status === 'running' || importState.status === 'running'
+  const canCollect = controlRouteKnown && controlWindowReady && !controlBusy
+  const canImport = !controlBusy
 
   async function runCollect() {
     if (!canCollect) {
@@ -358,6 +368,19 @@ function App() {
       setCollectState({ status: 'success', data })
     } catch (caught: unknown) {
       setCollectState({ status: 'error', message: apiErrorMessage(caught) })
+    }
+  }
+
+  async function runIncomingImport() {
+    if (!canImport) {
+      return
+    }
+    setImportState({ status: 'running' })
+    try {
+      const data = await postIncomingImport()
+      setImportState({ status: 'success', data })
+    } catch (caught: unknown) {
+      setImportState({ status: 'error', message: apiErrorMessage(caught) })
     }
   }
 
@@ -512,13 +535,13 @@ function App() {
             airports={airports}
             onOriginChange={setControlOrigin}
             onDestinationChange={setControlDestination}
-            disabled={collectState.status === 'running'}
+            disabled={controlBusy}
           />
           <DateRangePicker
             idPrefix="Control"
             range={controlRange}
             onChange={setControlRange}
-            disabled={collectState.status === 'running'}
+            disabled={controlBusy}
           />
           <p className="hint" data-testid="collection-window">
             {controlWindowReady
@@ -556,6 +579,53 @@ function App() {
         {collectState.status === 'error' ? (
           <StatusMessage kind="error" title="Could not collect fares">
             {collectState.message}
+          </StatusMessage>
+        ) : null}
+
+        <div className="controls incoming-import">
+          <p className="hint" data-testid="incoming-import-hint">
+            Import every JSON snapshot currently in the Core incoming folder. Valid files move to
+            processed, invalid files move to quarantine, and a second import of the same snapshot
+            inserts no extra rows.
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              data-testid="import-incoming"
+              disabled={!canImport}
+              onClick={() => {
+                void runIncomingImport()
+              }}
+            >
+              {importState.status === 'running' ? 'Importing…' : 'Import incoming snapshots'}
+            </button>
+          </div>
+        </div>
+
+        {importState.status === 'running' ? (
+          <StatusMessage kind="info" title="Importing incoming snapshots">
+            Core is importing JSON snapshot files from the incoming folder.
+          </StatusMessage>
+        ) : null}
+
+        {importState.status === 'success' ? (
+          <StatusMessage
+            kind="info"
+            title={
+              importState.data.imported_files === 0 && importState.data.quarantined_files === 0
+                ? 'Incoming folder is empty'
+                : 'Import finished'
+            }
+          >
+            Imported {importState.data.imported_files} snapshot file(s), inserted{' '}
+            {importState.data.inserted_rows} new fare row(s), and quarantined{' '}
+            {importState.data.quarantined_files} file(s).
+          </StatusMessage>
+        ) : null}
+
+        {importState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not import incoming snapshots">
+            {importState.message}
           </StatusMessage>
         ) : null}
       </div>

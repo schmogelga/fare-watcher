@@ -291,6 +291,10 @@ button:disabled {
   margin-top: 0.25rem;
 }
 
+.incoming-import {
+  margin-top: 0.5rem;
+}
+
 button.danger {
   background: #9b2c2c;
   color: #fff;

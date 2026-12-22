@@ -53,6 +53,13 @@ export type CollectImportedResponse = {
   snapshot: string
 }
 
+export type IncomingImportResponse = {
+  status: 'imported'
+  imported_files: number
+  inserted_rows: number
+  quarantined_files: number
+}
+
 export type Airport = {
   iata: string
   city: string
