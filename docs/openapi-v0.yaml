@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1 + R2 + R3). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -85,6 +85,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/fares:
+    delete:
+      operationId: deleteFares
+      summary: Delete fare prices for one route, or all fare prices
+      description: |
+        Both `origin` and `destination` delete every `fare_points` row for that route.
+        Omitting both deletes every fare price. One of the two alone is 400.
+        The airport catalog is never deleted. Snapshot files are not read or moved.
+        A repeat delete returns 200 with `deleted_rows: 0`.
+      parameters:
+        - name: origin
+          in: query
+          required: false
+          description: Route origin. Must be sent together with `destination`. Omit both to delete all fare prices.
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: false
+          description: Route destination. Must be sent together with `origin`. Omit both to delete all fare prices.
+          schema:
+            type: string
+            example: LIS
+      responses:
+        "200":
+          description: Delete completed; `deleted_rows` is 0 when nothing matched
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareDeleteResponse"
+        "400":
+          description: Only one of `origin` or `destination` was provided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/fares/departures:
     get:
       operationId: getFareDepartures
@@ -149,6 +192,63 @@ paths:
                 $ref: "#/components/schemas/FareCollectionsResponse"
         "400":
           description: Only one of `origin` or `destination` was provided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteCollection
+      summary: Delete one stored collection identity
+      description: |
+        Removes only the `fare_points` rows for `source`, `origin`, `destination`, `trip_type`, and `collected_at`.
+        Other collections on the same route stay. Incomplete identity is 400.
+        Unknown identity returns 200 with `deleted_rows: 0`. Airports and snapshot files are unchanged.
+      parameters:
+        - name: source
+          in: query
+          required: true
+          schema:
+            type: string
+            example: playwright-generic
+        - name: origin
+          in: query
+          required: true
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: true
+          schema:
+            type: string
+            example: LIS
+        - name: trip_type
+          in: query
+          required: true
+          schema:
+            type: string
+            example: one_way
+        - name: collected_at
+          in: query
+          required: true
+          schema:
+            type: string
+            example: "2026-12-15T14:30:00Z"
+      responses:
+        "200":
+          description: Delete completed; `deleted_rows` is 0 when the identity is unknown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareDeleteResponse"
+        "400":
+          description: One or more identity query parameters are missing
           content:
             application/json:
               schema:
@@ -425,6 +525,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FareCollectionRow"
+    FareDeleteResponse:
+      type: object
+      required: [deleted_rows]
+      properties:
+        deleted_rows:
+          type: integer
+          description: Number of `fare_points` rows removed
     FareCollectionsResponse:
       type: object
       required: [collections]

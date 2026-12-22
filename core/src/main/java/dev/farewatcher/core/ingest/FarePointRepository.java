@@ -10,7 +10,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 
 /**
- * Inserts raw fare points with idempotent conflict handling.
+ * Inserts raw fare points with idempotent conflict handling, and deletes stored slices (R3).
  */
 public final class FarePointRepository {
 
@@ -22,6 +22,23 @@ public final class FarePointRepository {
             """;
 
     private static final String COUNT = "SELECT COUNT(*) FROM fare_points";
+
+    private static final String DELETE_COLLECTION = """
+            DELETE FROM fare_points
+            WHERE source = ?
+              AND origin = ?
+              AND destination = ?
+              AND trip_type = ?
+              AND collected_at = ?
+            """;
+
+    private static final String DELETE_ROUTE = """
+            DELETE FROM fare_points
+            WHERE origin = ?
+              AND destination = ?
+            """;
+
+    private static final String DELETE_ALL = "DELETE FROM fare_points";
 
     private final Connection connection;
 
@@ -61,6 +78,48 @@ public final class FarePointRepository {
                 ResultSet rs = statement.executeQuery()) {
             rs.next();
             return rs.getLong(1);
+        }
+    }
+
+    /**
+     * Deletes fare points for one snapshot identity. Unknown identity deletes zero rows.
+     *
+     * @return number of deleted rows
+     */
+    public int deleteCollection(
+            String source, String origin, String destination, String tripType, String collectedAt)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(DELETE_COLLECTION)) {
+            statement.setString(1, source);
+            statement.setString(2, origin);
+            statement.setString(3, destination);
+            statement.setString(4, tripType);
+            statement.setString(5, collectedAt);
+            return statement.executeUpdate();
+        }
+    }
+
+    /**
+     * Deletes every fare point for one route. Other routes stay.
+     *
+     * @return number of deleted rows
+     */
+    public int deleteRoute(String origin, String destination) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(DELETE_ROUTE)) {
+            statement.setString(1, origin);
+            statement.setString(2, destination);
+            return statement.executeUpdate();
+        }
+    }
+
+    /**
+     * Deletes every fare point. The airport catalog is not touched.
+     *
+     * @return number of deleted rows
+     */
+    public int deleteAll() throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(DELETE_ALL)) {
+            return statement.executeUpdate();
         }
     }
 }
