@@ -24,6 +24,25 @@ describe("parseArgs", () => {
     assert.equal(config.toDate, "2027-10-31");
     assert.equal(config.outDir, "/tmp/incoming");
     assert.equal(config.source, "playwright-generic");
+    assert.equal(config.mode, "fixture");
+    assert.equal(config.fixturePath, "/tmp/f.html");
+  });
+
+  it("selects the live path when --fixture is omitted", () => {
+    const { config } = parseArgs([
+      "--origin",
+      "POA",
+      "--destination",
+      "LIS",
+      "--from-date",
+      "2027-09-01",
+      "--to-date",
+      "2027-10-31",
+    ]);
+    assert.equal(config.mode, "live");
+    assert.equal(config.fixturePath, null);
+    assert.equal(config.origin, "POA");
+    assert.equal(config.destination, "LIS");
   });
 
   it("rejects inverted date window", () => {

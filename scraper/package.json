@@ -2,7 +2,7 @@
   "name": "@fare-watcher/scraper",
   "version": "0.0.1",
   "private": true,
-  "description": "Fare Watcher scraper — offline HTML fixtures to schema v1 snapshots (M6)",
+  "description": "Fare Watcher scraper — schema v1 snapshots from fixture or live path",
   "type": "module",
   "bin": {
     "fare-watcher-scraper": "./bin/cli.js"

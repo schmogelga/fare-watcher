@@ -13,7 +13,8 @@ LINE="$("$ROOT/scraper/bin/cli.js" \
   --origin "$ORIGIN" \
   --destination "$DESTINATION" \
   --from-date "$FROM_DATE" \
-  --to-date "$TO_DATE")"
+  --to-date "$TO_DATE" \
+  --fixture "$ROOT/scraper/fixtures/sample-results.html")"
 echo "$LINE"
 OUT="$(printf '%s\n' "$LINE" | sed -n 's/^Wrote snapshot ([0-9]* fares): //p')"
 if [[ -z "$OUT" || ! -f "$OUT" ]]; then

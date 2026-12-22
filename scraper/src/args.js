@@ -16,7 +16,8 @@ const SCRAPER_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..
  * @property {string} destination
  * @property {string} fromDate YYYY-MM-DD inclusive
  * @property {string} toDate YYYY-MM-DD inclusive
- * @property {string} fixturePath absolute or relative path to HTML fixture
+ * @property {"fixture" | "live"} mode fixture when --fixture is set; live when omitted
+ * @property {string | null} fixturePath HTML fixture path in fixture mode; null in live mode
  * @property {string} outDir directory for snapshot output (incoming/)
  * @property {string} source
  * @property {string} currency
@@ -72,7 +73,8 @@ export function parseArgs(argv) {
       destination,
       fromDate,
       toDate,
-      fixturePath: flags.fixture ?? defaultFixturePath(),
+      mode: flags.fixture ? "fixture" : "live",
+      fixturePath: flags.fixture ?? null,
       outDir: flags["out-dir"] ?? defaultOutDir(),
       source: flags.source ?? DEFAULT_SOURCE,
       currency: (flags.currency ?? DEFAULT_CURRENCY).toUpperCase(),
@@ -102,10 +104,6 @@ function requireDate(value, label) {
   return text;
 }
 
-function defaultFixturePath() {
-  return path.join(SCRAPER_ROOT, "fixtures", "sample-results.html");
-}
-
 function defaultOutDir() {
   return path.join(SCRAPER_ROOT, "..", "data", "snapshots", "incoming");
 }
@@ -113,11 +111,11 @@ function defaultOutDir() {
 export function printHelp(version) {
   return `fare-watcher-scraper ${version}
 
-Emit a schema v1 snapshot from a local HTML fixture (no network).
+Emit a schema v1 snapshot. Pass --fixture for the offline HTML path (no network, no browser). Omitting --fixture selects the live path.
 
 Usage:
   fare-watcher-scraper --origin POA --destination LIS \\
-    --from-date 2027-09-01 --to-date 2027-10-31 [options]
+    --from-date 2027-09-01 --to-date 2027-10-31 --fixture scraper/fixtures/sample-results.html [options]
 
 Required:
   --origin <IATA>         Origin airport code
@@ -126,7 +124,7 @@ Required:
   --to-date <YYYY-MM-DD>   End of departure date window (inclusive)
 
 Options:
-  --fixture <path>        HTML fixture path (default: scraper/fixtures/sample-results.html)
+  --fixture <path>        Offline HTML fixture path; omit to select the live path
   --out-dir <path>        Output directory (default: data/snapshots/incoming/)
   --source <id>           Snapshot source id (default: playwright-generic)
   --currency <code>       ISO 4217 currency (default: BRL)
@@ -137,6 +135,7 @@ Options:
 
 Example:
   fare-watcher-scraper --origin POA --destination LIS \\
-    --from-date 2027-09-01 --to-date 2027-10-31
+    --from-date 2027-09-01 --to-date 2027-10-31 \\
+    --fixture scraper/fixtures/sample-results.html
 `;
 }

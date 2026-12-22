@@ -1,6 +1,6 @@
 # @fare-watcher/scraper
 
-Node CLI that emits **schema v1** fare snapshots from a local HTML fixture (no live network scrape in this MVP slice). Playwright remains a declared dependency for a future live connector (`M6.4`); the fixture path does not launch a browser.
+Node CLI that emits **schema v1** fare snapshots. Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` selects the live path. L1 ships a live stub only; the calendar scrape is L2.
 
 Core `serve` starts this CLI on `POST /v1/collect` (dashboard **Control** → **Collect fares**). Run `npm install` here before collect. Local path: [`../README.md`](../README.md#local-fixture-collect-dashboard).
 
@@ -13,14 +13,15 @@ npm test
 node bin/cli.js --help
 ```
 
-Collect into the repo’s incoming drop folder (default out-dir):
+Collect into the repo’s incoming drop folder (default out-dir) on the fixture path:
 
 ```bash
 node bin/cli.js \
   --origin POA \
   --destination LIS \
   --from-date 2027-09-01 \
-  --to-date 2027-10-31
+  --to-date 2027-10-31 \
+  --fixture fixtures/sample-results.html
 ```
 
 Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.json`.
@@ -33,7 +34,7 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 | `--destination` | yes | IATA destination |
 | `--from-date` | yes | Window start `YYYY-MM-DD` (inclusive) |
 | `--to-date` | yes | Window end `YYYY-MM-DD` (inclusive) |
-| `--fixture` | no | HTML fixture path (default `fixtures/sample-results.html`) |
+| `--fixture` | no | Offline HTML fixture path. Omit to select the live path |
 | `--out-dir` | no | Snapshot directory (default `../data/snapshots/incoming`) |
 | `--source` | no | Snapshot `source` id (default `playwright-generic`) |
 | `--currency` | no | Root currency (default `BRL`) |
@@ -64,6 +65,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$("$ROOT/scraper/bin/cli.js" \
   --origin POA --destination LIS \
   --from-date 2027-09-01 --to-date 2027-10-31 \
+  --fixture "$ROOT/scraper/fixtures/sample-results.html" \
   | tee -a /var/log/fare-watcher-scraper.log \
   | sed -n 's/^Wrote snapshot ([0-9]* fares): //p' | tail -n1)"
 test -n "$OUT"
@@ -96,10 +98,11 @@ Dry-run without touching the shared data dir:
 ```bash
 node bin/cli.js --origin POA --destination LIS \
   --from-date 2027-09-01 --to-date 2027-10-31 \
+  --fixture fixtures/sample-results.html \
   --out-dir /tmp/fw-incoming \
   --collected-at 2026-12-15T14:30:00Z
 ```
 
 ## Out of scope here
 
-Live HTTPS scrape (`M6.4`) is intentionally not enabled. Use fixtures for CI and local MVP flows.
+The live path is selected when `--fixture` is omitted. L1 does not scrape the confirmed site; that is L2. Use `--fixture` for CI and offline tests.
