@@ -6,6 +6,8 @@ export type CollectionsTableProps = {
   openKey: string | null
   onOpen: (collection: FareCollection) => void
   onClose: () => void
+  onClear: (collection: FareCollection) => void
+  clearDisabled?: boolean
 }
 
 export function CollectionsTable({
@@ -13,6 +15,8 @@ export function CollectionsTable({
   openKey,
   onOpen,
   onClose,
+  onClear,
+  clearDisabled = false,
 }: CollectionsTableProps) {
   return (
     <div className="panel collections-panel">
@@ -26,6 +30,7 @@ export function CollectionsTable({
             <th scope="col">Prices</th>
             <th scope="col">Departure dates</th>
             <th scope="col">Rows</th>
+            <th scope="col">Clear</th>
           </tr>
         </thead>
         <tbody>
@@ -55,6 +60,17 @@ export function CollectionsTable({
                       Open
                     </button>
                   )}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="danger"
+                    data-testid={`clear-collection-${collection.origin}-${collection.destination}-${collection.collected_at}`}
+                    onClick={() => onClear(collection)}
+                    disabled={clearDisabled}
+                  >
+                    Clear this collection
+                  </button>
                 </td>
               </tr>
             )

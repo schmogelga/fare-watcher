@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchAirports } from './api/airports'
-import { collectionKey, fetchCollectionRows, fetchCollections } from './api/collections'
+import {
+  collectionKey,
+  deleteAllFares,
+  deleteCollection,
+  deleteRouteFares,
+  fetchCollectionRows,
+  fetchCollections,
+} from './api/collections'
 import { postCollect } from './api/collect'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
@@ -12,6 +19,7 @@ import type {
   FareHistoryResponse,
 } from './api/types'
 import { isKnownRoute } from './catalog'
+import { ClearConfirm, type ClearSlice } from './components/ClearConfirm'
 import { CollectionRowsTable } from './components/CollectionRowsTable'
 import { CollectionsTable } from './components/CollectionsTable'
 import { DateRangePicker } from './components/DateRangePicker'
@@ -54,7 +62,37 @@ type RowsState =
   | { status: 'empty'; collection: FareCollection }
   | { status: 'error'; collection: FareCollection; message: string }
 
+type ClearState =
+  | { status: 'idle' }
+  | { status: 'confirming'; slice: ClearSlice }
+  | { status: 'running'; slice: ClearSlice }
+  | { status: 'success'; deletedRows: number }
+  | { status: 'error'; message: string }
+
 type TabId = 'results' | 'control' | 'records'
+
+function shownResultsRoute(loadState: LoadState): { origin: string; destination: string } | null {
+  if (loadState.status === 'ready' || loadState.status === 'empty') {
+    return { origin: loadState.data.origin, destination: loadState.data.destination }
+  }
+  return null
+}
+
+function sliceTouchesShownRoute(
+  slice: ClearSlice,
+  shown: { origin: string; destination: string } | null,
+): boolean {
+  if (!shown) {
+    return false
+  }
+  if (slice.kind === 'all') {
+    return true
+  }
+  return (
+    slice.origin.trim().toUpperCase() === shown.origin &&
+    slice.destination.trim().toUpperCase() === shown.destination
+  )
+}
 
 const DEFAULT_RANGE: DateRange = {
   start: '2027-09-10',
@@ -101,6 +139,8 @@ function App() {
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
   const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
   const [rowsState, setRowsState] = useState<RowsState>({ status: 'idle' })
+  const [clearState, setClearState] = useState<ClearState>({ status: 'idle' })
+  const [recordsReload, setRecordsReload] = useState(0)
   const rowsRequest = useRef(0)
 
   useEffect(() => {
@@ -210,12 +250,58 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [tab, recordsOrigin, recordsDestination, recordsFilterComplete, recordsFilterPartial])
+  }, [
+    tab,
+    recordsOrigin,
+    recordsDestination,
+    recordsFilterComplete,
+    recordsFilterPartial,
+    recordsReload,
+  ])
 
   function clearRecordsFilter() {
     setRecordsOrigin('')
     setRecordsDestination('')
     setRowsState({ status: 'idle' })
+    setClearState({ status: 'idle' })
+  }
+
+  function requestClear(slice: ClearSlice) {
+    setClearState({ status: 'confirming', slice })
+  }
+
+  function cancelClear() {
+    setClearState({ status: 'idle' })
+  }
+
+  async function confirmClear() {
+    if (clearState.status !== 'confirming') {
+      return
+    }
+    const slice = clearState.slice
+    setClearState({ status: 'running', slice })
+    try {
+      const result =
+        slice.kind === 'collection'
+          ? await deleteCollection({
+              source: slice.source,
+              origin: slice.origin,
+              destination: slice.destination,
+              trip_type: slice.tripType,
+              collected_at: slice.collectedAt,
+            })
+          : slice.kind === 'route'
+            ? await deleteRouteFares(slice.origin, slice.destination)
+            : await deleteAllFares()
+      setRowsState({ status: 'idle' })
+      setRecordsReload((value) => value + 1)
+      setClearState({ status: 'success', deletedRows: result.deleted_rows })
+      if (sliceTouchesShownRoute(slice, shownResultsRoute(loadState))) {
+        void loadHistory()
+      }
+    } catch (caught: unknown) {
+      setClearState({ status: 'error', message: apiErrorMessage(caught) })
+    }
   }
 
   function closeCollection() {
@@ -509,6 +595,30 @@ function App() {
           </div>
         </div>
 
+        {clearState.status === 'confirming' || clearState.status === 'running' ? (
+          <ClearConfirm
+            slice={clearState.slice}
+            busy={clearState.status === 'running'}
+            onCancel={cancelClear}
+            onConfirm={() => {
+              void confirmClear()
+            }}
+          />
+        ) : null}
+
+        {clearState.status === 'success' ? (
+          <StatusMessage kind="info" title="Fare prices cleared">
+            Removed {clearState.deletedRows} stored fare row(s). Snapshot files were left in
+            place. The airport catalog is unchanged.
+          </StatusMessage>
+        ) : null}
+
+        {clearState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not clear fare prices">
+            {clearState.message}
+          </StatusMessage>
+        ) : null}
+
         {recordsFilterPartial ? (
           <StatusMessage kind="info" title="Route filter incomplete">
             Select both origin and destination from the airport catalog, or clear the filter.
@@ -545,8 +655,53 @@ function App() {
               void openCollection(collection)
             }}
             onClose={closeCollection}
+            onClear={(collection) => {
+              requestClear({
+                kind: 'collection',
+                origin: collection.origin,
+                destination: collection.destination,
+                collectedAt: collection.collected_at,
+                source: collection.source,
+                tripType: collection.trip_type,
+              })
+            }}
+            clearDisabled={clearState.status === 'running' || clearState.status === 'confirming'}
           />
         ) : null}
+
+        <div className="actions records-clear-actions">
+          <button
+            type="button"
+            className="danger"
+            data-testid="clear-this-route"
+            disabled={
+              !recordsFilterComplete ||
+              recordsFilterPartial ||
+              clearState.status === 'running' ||
+              clearState.status === 'confirming'
+            }
+            onClick={() => {
+              requestClear({
+                kind: 'route',
+                origin: recordsOrigin.trim().toUpperCase(),
+                destination: recordsDestination.trim().toUpperCase(),
+              })
+            }}
+          >
+            Clear this route
+          </button>
+          <button
+            type="button"
+            className="danger"
+            data-testid="clear-all-fares"
+            disabled={clearState.status === 'running' || clearState.status === 'confirming'}
+            onClick={() => {
+              requestClear({ kind: 'all' })
+            }}
+          >
+            Clear all fare prices
+          </button>
+        </div>
 
         {rowsState.status === 'loading' ? (
           <StatusMessage kind="info" title="Loading collection rows">
