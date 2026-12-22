@@ -3,7 +3,7 @@ info:
   title: Fare Watcher Core HTTP API
   version: 0.0.1
   description: |
-    Localhost Core API (MVP M4 + C2 + C4 + C5). Default bind is `127.0.0.1` only.
+    Localhost Core API (MVP M4 + C2 + C4 + C5 + R1). Default bind is `127.0.0.1` only.
     Aggregation definitions match `docs/aggregation-rules-v0.md`.
 servers:
   - url: http://127.0.0.1:8080
@@ -111,6 +111,44 @@ paths:
                 $ref: "#/components/schemas/FareDeparturesResponse"
         "400":
           description: Missing required query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Database error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/collections:
+    get:
+      operationId: getCollections
+      summary: Stored fare collections grouped by snapshot identity
+      parameters:
+        - name: origin
+          in: query
+          required: false
+          description: Optional route filter. Must be sent together with `destination`.
+          schema:
+            type: string
+            example: POA
+        - name: destination
+          in: query
+          required: false
+          description: Optional route filter. Must be sent together with `origin`.
+          schema:
+            type: string
+            example: LIS
+      responses:
+        "200":
+          description: Collections newest `collected_at` first; empty list when none match
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareCollectionsResponse"
+        "400":
+          description: Only one of `origin` or `destination` was provided
           content:
             application/json:
               schema:
@@ -264,6 +302,50 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Airport"
+    FareCollection:
+      type: object
+      required:
+        - origin
+        - destination
+        - collected_at
+        - source
+        - trip_type
+        - price_count
+        - departure_dates
+      properties:
+        origin:
+          type: string
+          example: POA
+        destination:
+          type: string
+          example: LIS
+        collected_at:
+          type: string
+          description: Snapshot collection instant (ISO-8601)
+          example: "2026-12-15T14:30:00Z"
+        source:
+          type: string
+          example: playwright-generic
+        trip_type:
+          type: string
+          example: one_way
+        price_count:
+          type: integer
+          description: Number of stored fare points in this collection
+        departure_dates:
+          type: array
+          description: Distinct departure dates in this collection, ascending
+          items:
+            type: string
+            format: date
+    FareCollectionsResponse:
+      type: object
+      required: [collections]
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/FareCollection"
     FareDeparturesResponse:
       type: object
       required: [origin, destination, departure_dates]

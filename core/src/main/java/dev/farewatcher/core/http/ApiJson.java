@@ -12,6 +12,7 @@ import dev.farewatcher.core.aggregate.BestBuyMoment;
 import dev.farewatcher.core.aggregate.CheapestDeparture;
 import dev.farewatcher.core.aggregate.DailyMinPoint;
 import dev.farewatcher.core.db.AirportCatalog;
+import dev.farewatcher.core.ingest.FareCollectionSummary;
 
 /**
  * Jackson helpers and response maps for the Core HTTP API.
@@ -49,6 +50,14 @@ final class ApiJson {
         body.put("origin", origin);
         body.put("destination", destination);
         body.put("departure_dates", List.copyOf(departureDates));
+        return body;
+    }
+
+    static Map<String, Object> collectionsResponse(List<FareCollectionSummary> collections) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(
+                "collections",
+                collections.stream().map(ApiJson::collection).toList());
         return body;
     }
 
@@ -95,6 +104,18 @@ final class ApiJson {
 
     static Map<String, Object> error(String message) {
         return Map.of("error", message);
+    }
+
+    private static Map<String, Object> collection(FareCollectionSummary summary) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("origin", summary.origin());
+        map.put("destination", summary.destination());
+        map.put("collected_at", summary.collectedAt());
+        map.put("source", summary.source());
+        map.put("trip_type", summary.tripType());
+        map.put("price_count", summary.priceCount());
+        map.put("departure_dates", summary.departureDates());
+        return map;
     }
 
     private static Map<String, Object> seriesPoint(DailyMinPoint point) {
