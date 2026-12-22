@@ -1,6 +1,6 @@
 # @fare-watcher/scraper
 
-Node CLI that emits **schema v1** fare snapshots. Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` selects the live path. L1 ships a live stub only; the calendar scrape is L2.
+Node CLI that emits **schema v1** fare snapshots. Pass `--fixture` for the offline HTML path (no network, no browser). Omitting `--fixture` selects the live path, which reads per-day prices from the Google Flights date calendar.
 
 Core `serve` starts this CLI on `POST /v1/collect` (dashboard **Control** → **Collect fares**). Run `npm install` here before collect. Local path: [`../README.md`](../README.md#local-fixture-collect-dashboard).
 
@@ -105,4 +105,4 @@ node bin/cli.js --origin POA --destination LIS \
 
 ## Out of scope here
 
-The live path is selected when `--fixture` is omitted. L1 does not scrape the confirmed site; that is L2. Use `--fixture` for CI and offline tests.
+The live path is selected when `--fixture` is omitted. Automated tests use a stubbed live sample and do not open the live site. Use `--fixture` for offline tests.

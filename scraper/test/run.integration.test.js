@@ -8,6 +8,7 @@ import { runCollect } from "../src/run.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixturePath = path.join(root, "fixtures", "sample-results.html");
+const liveSamplePath = path.join(root, "fixtures", "live-sample.json");
 
 describe("runCollect integration", () => {
   it("writes schema-valid snapshot into incoming/ from fixture", async () => {
@@ -46,7 +47,6 @@ describe("runCollect integration", () => {
       const onDisk = JSON.parse(await readFile(outPath, "utf8"));
       assert.deepEqual(onDisk, snapshot);
 
-      // November fare is outside the window.
       assert.equal(
         onDisk.fares.some((f) => f.departure_date === "2027-11-15"),
         false,
@@ -56,26 +56,42 @@ describe("runCollect integration", () => {
     }
   });
 
-  it("selects the live stub when fixturePath is omitted and writes nothing", async () => {
-    const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-incoming-"));
+  it("writes a live snapshot from a stubbed calendar sample", async () => {
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-live-"));
     try {
-      await assert.rejects(
-        () =>
-          runCollect({
-            origin: "POA",
-            destination: "LIS",
-            fromDate: "2027-09-01",
-            toDate: "2027-10-31",
-            mode: "live",
-            fixturePath: null,
-            outDir,
-            source: "playwright-generic",
-            currency: "BRL",
-            tripType: "one_way",
-            collectedAt: "2026-12-15T14:30:00Z",
-          }),
-        /Live scrape is not implemented yet/,
+      const { snapshot } = await runCollect(
+        {
+          origin: "POA",
+          destination: "LIS",
+          fromDate: "2027-09-01",
+          toDate: "2027-10-31",
+          mode: "live",
+          fixturePath: null,
+          outDir,
+          source: "playwright-generic",
+          currency: "BRL",
+          tripType: "one_way",
+          collectedAt: "2026-12-15T14:30:00Z",
+        },
+        { liveSamplePath },
       );
+
+      assert.equal(snapshot.schema_version, "1");
+      assert.equal(snapshot.origin, "POA");
+      assert.equal(snapshot.destination, "LIS");
+      assert.equal(snapshot.currency, "USD");
+      assert.deepEqual(snapshot.fares, [
+        { departure_date: "2027-09-10", price: 812, currency: "USD" },
+        { departure_date: "2027-09-17", price: 790.5, currency: "USD" },
+        { departure_date: "2027-10-01", price: 845, currency: "USD" },
+      ]);
+      assert.equal(
+        snapshot.fares.some((f) => f.departure_date === "2027-09-11"),
+        false,
+      );
+      const body = JSON.stringify(snapshot);
+      assert.equal(body.includes("<"), false);
+      assert.equal(/cookie/i.test(body), false);
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }

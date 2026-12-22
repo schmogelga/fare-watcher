@@ -111,7 +111,7 @@ function defaultOutDir() {
 export function printHelp(version) {
   return `fare-watcher-scraper ${version}
 
-Emit a schema v1 snapshot. Pass --fixture for the offline HTML path (no network, no browser). Omitting --fixture selects the live path.
+Emit a schema v1 snapshot. Pass --fixture for the offline HTML path (no network, no browser). Omitting --fixture selects the live calendar path.
 
 Usage:
   fare-watcher-scraper --origin POA --destination LIS \\

@@ -1,0 +1,10 @@
+{
+  "currency": "USD",
+  "days": [
+    { "departureDate": "2027-09-10", "price": 812.0 },
+    { "departureDate": "2027-09-11" },
+    { "departureDate": "2027-09-17", "price": 790.5 },
+    { "departureDate": "2027-10-01", "price": 845.0 },
+    { "departureDate": "2027-11-15", "price": 700.0 }
+  ]
+}
