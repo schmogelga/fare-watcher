@@ -221,6 +221,56 @@ export const rankedHistory: FareHistoryResponse = {
   ],
 }
 
+const mixedDates = [
+  '2027-09-01',
+  '2027-09-02',
+  '2027-09-03',
+  '2027-09-04',
+  '2027-09-05',
+  '2027-09-06',
+  '2027-09-07',
+  '2027-09-08',
+  '2027-09-09',
+  '2027-09-10',
+  '2027-09-11',
+] as const
+
+export const mixedColorDepartures: FareDeparturesResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: [...mixedDates],
+}
+
+export const mixedColorHistory: FareHistoryResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: [...mixedDates],
+  series: [
+    { departure_date: '2027-09-01', calendar_day: '2026-12-01', min_price: 80, currency: 'BRL' },
+    { departure_date: '2027-09-02', calendar_day: '2026-12-01', min_price: 80, currency: 'BRL' },
+    { departure_date: '2027-09-03', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
+    { departure_date: '2027-09-04', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
+    { departure_date: '2027-09-05', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
+    { departure_date: '2027-09-06', calendar_day: '2026-12-01', min_price: 90, currency: 'BRL' },
+    { departure_date: '2027-09-07', calendar_day: '2026-12-01', min_price: 150, currency: 'BRL' },
+    { departure_date: '2027-09-08', calendar_day: '2026-12-01', min_price: 150, currency: 'BRL' },
+    { departure_date: '2027-09-09', calendar_day: '2026-12-01', min_price: 150, currency: 'BRL' },
+    { departure_date: '2027-09-10', calendar_day: '2026-12-01', min_price: 200, currency: 'BRL' },
+    { departure_date: '2027-09-11', calendar_day: '2026-12-01', min_price: 200, currency: 'BRL' },
+    { departure_date: '2027-09-01', calendar_day: '2026-12-02', min_price: 40, currency: 'BRL' },
+    { departure_date: '2027-09-02', calendar_day: '2026-12-02', min_price: 40, currency: 'BRL' },
+    { departure_date: '2027-09-03', calendar_day: '2026-12-02', min_price: 40, currency: 'BRL' },
+    { departure_date: '2027-09-04', calendar_day: '2026-12-02', min_price: 40, currency: 'BRL' },
+  ],
+  cheapest_departure: {
+    departure_date: '2027-09-01',
+    price: 40,
+    currency: 'BRL',
+    as_of_calendar_day: '2026-12-02',
+  },
+  best_buy_moments: [],
+}
+
 export const emptyHistory: FareHistoryResponse = {
   origin: 'POA',
   destination: 'LIS',
