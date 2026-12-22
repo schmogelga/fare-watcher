@@ -7,7 +7,10 @@ import {
   sampleCollections,
   sampleDepartures,
   sampleHistory,
+  sampleOpoGruRows,
   samplePoaLisCollections,
+  samplePoaLisRows,
+  emptyPoaLisRows,
 } from './fixtures'
 
 async function mockAirports(page: Page, body: unknown = sampleAirports, status = 200) {
@@ -69,6 +72,21 @@ async function mockCollections(
       await route.fallback()
       return
     }
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(resolveBody(url)),
+    })
+  })
+}
+
+async function mockCollectionRows(
+  page: Page,
+  resolveBody: (url: URL) => unknown,
+  status = 200,
+) {
+  await page.route('**/api/v1/collections/rows**', async (route) => {
+    const url = new URL(route.request().url())
     await route.fulfill({
       status,
       contentType: 'application/json',
@@ -309,7 +327,6 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(table).toContainText('POA → LIS')
     await expect(table).toContainText('2026-12-11T12:00:00Z')
     await expect(table).toContainText('3')
-    await expect(page.getByRole('button', { name: /open/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /delete|clear this|clear all/i })).toHaveCount(0)
 
     await chooseAirport(page, 'Registros origin airport', 'porto alegre', 'POA — Porto Alegre')
@@ -346,5 +363,53 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('status-error')).toBeVisible()
     await expect(page.getByTestId('status-error')).toContainText('Could not load collections')
     await expect(page.getByTestId('status-error')).toContainText('database error')
+  })
+
+  test('R5 opening a collection shows its rows and switching replaces them', async ({ page }) => {
+    await mockCollections(page)
+    await mockCollectionRows(page, (url) => {
+      if (url.searchParams.get('origin') === 'OPO') {
+        return sampleOpoGruRows
+      }
+      return samplePoaLisRows
+    })
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await expect(page.getByTestId('collections-table')).toBeVisible()
+    await expect(page.getByRole('button', { name: /delete|clear this|clear all/i })).toHaveCount(0)
+
+    await page.getByTestId('open-collection-OPO-GRU-2026-12-12T09:00:00Z').click()
+    const rows = page.getByTestId('collection-rows')
+    await expect(rows).toBeVisible()
+    await expect(rows).toContainText('Rows for OPO → GRU at 2026-12-12T09:00:00Z')
+    await expect(rows).toContainText('2027-09-10')
+    await expect(rows).toContainText('1750')
+    await expect(rows).toContainText('BRL')
+    await expect(rows).not.toContainText('2750')
+
+    await page.getByTestId('open-collection-POA-LIS-2026-12-11T12:00:00Z').click()
+    await expect(rows).toContainText('Rows for POA → LIS at 2026-12-11T12:00:00Z')
+    await expect(rows).toContainText('2750')
+    await expect(rows).toContainText('2027-09-17')
+    await expect(rows).not.toContainText('1750')
+
+    await page.getByTestId('close-collection').click()
+    await expect(page.getByTestId('collection-rows')).toHaveCount(0)
+  })
+
+  test('R5 disappeared collection shows empty instead of another collection prices', async ({
+    page,
+  }) => {
+    await mockCollections(page)
+    await mockCollectionRows(page, () => emptyPoaLisRows)
+    await page.goto('/')
+    await page.getByRole('tab', { name: 'Registros' }).click()
+    await page.getByTestId('open-collection-POA-LIS-2026-12-11T12:00:00Z').click()
+
+    await expect(page.getByTestId('status-empty')).toBeVisible()
+    await expect(page.getByTestId('status-empty')).toContainText('No rows for this collection')
+    await expect(page.getByTestId('collection-rows')).toHaveCount(0)
+    await expect(page.getByTestId('collections-table')).toContainText('OPO → GRU')
+    await expect(page.locator('#panel-records')).not.toContainText('1750')
   })
 })

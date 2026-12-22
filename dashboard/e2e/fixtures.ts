@@ -1,6 +1,7 @@
 import type {
   AirportsResponse,
   CollectImportedResponse,
+  FareCollectionRowsResponse,
   FareCollectionsResponse,
   FareDeparturesResponse,
   FareHistoryResponse,
@@ -113,6 +114,36 @@ export const samplePoaLisCollections: FareCollectionsResponse = {
 
 export const emptyCollections: FareCollectionsResponse = {
   collections: [],
+}
+
+export const sampleOpoGruRows: FareCollectionRowsResponse = {
+  source: 'playwright-generic',
+  origin: 'OPO',
+  destination: 'GRU',
+  trip_type: 'one_way',
+  collected_at: '2026-12-12T09:00:00Z',
+  rows: [
+    { departure_date: '2027-09-10', price: 1750, currency: 'BRL' },
+    { departure_date: '2027-10-01', price: 1800, currency: 'BRL' },
+  ],
+}
+
+export const samplePoaLisRows: FareCollectionRowsResponse = {
+  source: 'test-seed',
+  origin: 'POA',
+  destination: 'LIS',
+  trip_type: 'one_way',
+  collected_at: '2026-12-11T12:00:00Z',
+  rows: [
+    { departure_date: '2027-09-10', price: 2750, currency: 'BRL' },
+    { departure_date: '2027-09-17', price: 3000, currency: 'BRL' },
+    { departure_date: '2027-10-01', price: 2650, currency: 'BRL' },
+  ],
+}
+
+export const emptyPoaLisRows: FareCollectionRowsResponse = {
+  ...samplePoaLisRows,
+  rows: [],
 }
 
 export const emptyHistory: FareHistoryResponse = {

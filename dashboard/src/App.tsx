@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchAirports } from './api/airports'
-import { fetchCollections } from './api/collections'
+import { collectionKey, fetchCollectionRows, fetchCollections } from './api/collections'
 import { postCollect } from './api/collect'
 import { fetchFareDepartures } from './api/fareDepartures'
 import { FareApiError, fetchFareHistory } from './api/fareHistory'
@@ -8,9 +8,11 @@ import type {
   Airport,
   CollectImportedResponse,
   FareCollection,
+  FareCollectionRow,
   FareHistoryResponse,
 } from './api/types'
 import { isKnownRoute } from './catalog'
+import { CollectionRowsTable } from './components/CollectionRowsTable'
 import { CollectionsTable } from './components/CollectionsTable'
 import { DateRangePicker } from './components/DateRangePicker'
 import { FareChart } from './components/FareChart'
@@ -44,6 +46,13 @@ type RecordsState =
   | { status: 'ready'; collections: FareCollection[] }
   | { status: 'error'; message: string }
   | { status: 'empty' }
+
+type RowsState =
+  | { status: 'idle' }
+  | { status: 'loading'; collection: FareCollection }
+  | { status: 'ready'; collection: FareCollection; rows: FareCollectionRow[] }
+  | { status: 'empty'; collection: FareCollection }
+  | { status: 'error'; collection: FareCollection; message: string }
 
 type TabId = 'results' | 'control' | 'records'
 
@@ -91,6 +100,8 @@ function App() {
   const [loadState, setLoadState] = useState<LoadState>({ status: 'idle' })
   const [collectState, setCollectState] = useState<CollectState>({ status: 'idle' })
   const [recordsState, setRecordsState] = useState<RecordsState>({ status: 'idle' })
+  const [rowsState, setRowsState] = useState<RowsState>({ status: 'idle' })
+  const rowsRequest = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -181,6 +192,15 @@ function App() {
         } else {
           setRecordsState({ status: 'ready', collections })
         }
+        setRowsState((current) => {
+          if (current.status === 'idle') {
+            return current
+          }
+          const stillListed = collections.some(
+            (collection) => collectionKey(collection) === collectionKey(current.collection),
+          )
+          return stillListed ? current : { status: 'empty', collection: current.collection }
+        })
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
@@ -195,6 +215,41 @@ function App() {
   function clearRecordsFilter() {
     setRecordsOrigin('')
     setRecordsDestination('')
+    setRowsState({ status: 'idle' })
+  }
+
+  function closeCollection() {
+    rowsRequest.current += 1
+    setRowsState({ status: 'idle' })
+  }
+
+  async function openCollection(collection: FareCollection) {
+    const requestId = ++rowsRequest.current
+    setRowsState({ status: 'loading', collection })
+    try {
+      const data = await fetchCollectionRows(collection)
+      if (requestId !== rowsRequest.current) {
+        return
+      }
+      if (collectionKey(data) !== collectionKey(collection)) {
+        setRowsState({
+          status: 'error',
+          collection,
+          message: 'Core returned rows for a different collection.',
+        })
+        return
+      }
+      if (!Array.isArray(data.rows) || data.rows.length === 0) {
+        setRowsState({ status: 'empty', collection })
+        return
+      }
+      setRowsState({ status: 'ready', collection, rows: data.rows })
+    } catch (caught: unknown) {
+      if (requestId !== rowsRequest.current) {
+        return
+      }
+      setRowsState({ status: 'error', collection, message: apiErrorMessage(caught) })
+    }
   }
 
   const controlWindowReady = isValidInclusiveRange(controlRange)
@@ -481,7 +536,46 @@ function App() {
         ) : null}
 
         {recordsState.status === 'ready' && !recordsFilterPartial ? (
-          <CollectionsTable collections={recordsState.collections} />
+          <CollectionsTable
+            collections={recordsState.collections}
+            openKey={
+              rowsState.status === 'idle' ? null : collectionKey(rowsState.collection)
+            }
+            onOpen={(collection) => {
+              void openCollection(collection)
+            }}
+            onClose={closeCollection}
+          />
+        ) : null}
+
+        {rowsState.status === 'loading' ? (
+          <StatusMessage kind="info" title="Loading collection rows">
+            Reading stored prices for {rowsState.collection.origin} →{' '}
+            {rowsState.collection.destination} at {rowsState.collection.collected_at}.
+          </StatusMessage>
+        ) : null}
+
+        {rowsState.status === 'error' ? (
+          <StatusMessage kind="error" title="Could not load collection rows">
+            {rowsState.message}
+          </StatusMessage>
+        ) : null}
+
+        {rowsState.status === 'empty' ? (
+          <StatusMessage kind="empty" title="No rows for this collection">
+            This collection is no longer stored, or Core returned no prices for{' '}
+            {rowsState.collection.origin} → {rowsState.collection.destination} at{' '}
+            {rowsState.collection.collected_at}.
+          </StatusMessage>
+        ) : null}
+
+        {rowsState.status === 'ready' ? (
+          <CollectionRowsTable
+            origin={rowsState.collection.origin}
+            destination={rowsState.collection.destination}
+            collectedAt={rowsState.collection.collected_at}
+            rows={rowsState.rows}
+          />
         ) : null}
       </div>
     </div>
