@@ -73,7 +73,7 @@ Then in the browser:
 1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
 2. Click **Collect fares**. The button shows **Collecting…** for up to 180 seconds, then **Collection finished** with the number of imported rows, or an error if the live collect failed. On failure, Control shows the Core error and the last lines from `data/logs/scraper.log`.
    To import JSON snapshots already sitting in `data/snapshots/incoming/`, click **Import incoming snapshots**. Core imports every JSON file in that folder on the `serve` connection: valid files move to `processed/`, invalid files move to `quarantine/`, and re-import stays idempotent. Control then shows how many files imported, how many rows were inserted, and how many files were quarantined. An empty incoming folder is a success with zero files.
-3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart and highlights use stored departure dates inside that window.
+3. Open **Results**. Select the same route and window if they are not already set (the tabs keep independent state). Click **Load history**. The chart, cheapest-departure highlight, and departure-date colors use stored departure dates inside that window.
 4. Open **Registros**. The tab lists every stored collection, newest `collected_at` first, with route, source, price count, and departure dates. The route filter on this tab is independent of Results and Control.
 5. Click **Open** on one collection. The rows for that collection appear with departure date, price, and currency. **Close**, or open another collection, to switch the rows.
 6. To remove stored prices, use **Clear this collection**, **Clear this route**, or **Clear all fare prices**. Each action opens an in-page confirm that names the slice. **Cancel** leaves Core unchanged. **Confirm** deletes that slice and reloads the list. **Clear this route** stays disabled until the Registros filter has both origin and destination. After a successful clear, Results reloads when the deleted route is the one currently shown on the chart; if that route has no remaining prices, Results shows the empty history state.
@@ -175,7 +175,7 @@ Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schem
 
 ### Dashboard (`dashboard/`)
 
-Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest departure / best-buy highlights, empty and API error states), **Control** (same selectors, then **Collect fares**, plus **Import incoming snapshots**), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
+Three tabs: **Results** (route + inclusive departure window, Recharts history, cheapest-departure highlight, departure-date colors, empty and API error states), **Control** (same selectors, then **Collect fares**, plus **Import incoming snapshots**), and **Registros** (list stored collections, open one collection’s rows, and clear a collection, a route, or all fare prices after confirmation). Calls Core via Vite `/api` proxy (or `VITE_API_BASE_URL`).
 
 ```bash
 cd dashboard
