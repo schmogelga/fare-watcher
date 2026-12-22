@@ -18,6 +18,7 @@ describe("runCollect integration", () => {
         destination: "LIS",
         fromDate: "2027-09-01",
         toDate: "2027-10-31",
+        mode: "fixture",
         fixturePath,
         outDir,
         source: "playwright-generic",
@@ -49,6 +50,31 @@ describe("runCollect integration", () => {
       assert.equal(
         onDisk.fares.some((f) => f.departure_date === "2027-11-15"),
         false,
+      );
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("selects the live stub when fixturePath is omitted and writes nothing", async () => {
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "fw-incoming-"));
+    try {
+      await assert.rejects(
+        () =>
+          runCollect({
+            origin: "POA",
+            destination: "LIS",
+            fromDate: "2027-09-01",
+            toDate: "2027-10-31",
+            mode: "live",
+            fixturePath: null,
+            outDir,
+            source: "playwright-generic",
+            currency: "BRL",
+            tripType: "one_way",
+            collectedAt: "2026-12-15T14:30:00Z",
+          }),
+        /Live scrape is not implemented yet/,
       );
     } finally {
       await rm(outDir, { recursive: true, force: true });
