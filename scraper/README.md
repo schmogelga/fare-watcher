@@ -54,7 +54,7 @@ Writes `data/snapshots/incoming/{source}_{origin}-{destination}_{collected_at}.j
 - Search is anonymous. The repo stores no account credentials, cookies, or card data.
 - There is no paid fare API.
 - Snapshot schema v1 is unchanged.
-- A live collect can fail if the site does not show calendar prices. Failure exits non-zero and does not write a success snapshot.
+- A live collect can fail if the site does not show calendar prices. Failure exits non-zero and does not write a success snapshot. When that wait fails, the error and the scraper log include the last calendar dialog `innerText` the scraper read, and `textContent` when it differs.
 - Core may retry a failed Collect by launching this CLI again. The scraper still does one search per process. `--attempt 1` (the default) waits **20 seconds** for calendar prices. `--attempt 2` waits **40 seconds**, and `--attempt 3` waits **60 seconds**.
 - A live collect writes one short line per step to stderr and to `data/logs/scraper.log` (override with `--log-file`): the attempt number, the calendar-price wait used, opened the page, selected one-way, filled origin and destination, opened the calendar, moved to the start date, and whether prices appeared. Each live collect replaces that log file with the current run. Success also logs how many days were kept and the page currency. Failure logs the last completed step and the error text. Lines contain only route, dates, step, and error. Fixture collect and stubbed live samples stay quieter.
 - Automated tests stay on fixtures and stubbed samples. They do not hit the live site.

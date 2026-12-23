@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const SCRAPER_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_ERROR_CHARS = 200;
+const MAX_CALENDAR_PRICE_ERROR_CHARS = 16_200;
 
 /**
  * Default live-collect log file: repo `data/logs/scraper.log`.
@@ -22,16 +23,20 @@ export function defaultLogFile() {
  * @returns {string}
  */
 export function sanitizeLogText(value) {
-  let text = String(value ?? "")
-    .replace(/\r\n/g, "\n")
-    .split("\n")[0]
+  const raw = String(value ?? "").replace(/\r\n/g, "\n");
+  const calendarPriceError = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .startsWith("Date calendar prices did not load");
+  let text = (calendarPriceError ? raw : raw.split("\n")[0])
     .replace(/<[^>]*>/g, " ")
     .replace(/\b(?:set-)?cookie\b\s*[:=]\s*\S+/gi, " ")
     .replace(/\b(?:password|passwd|credential|authorization|bearer)\b\s*[:=]?\s*\S+/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (text.length > MAX_ERROR_CHARS) {
-    text = `${text.slice(0, MAX_ERROR_CHARS - 1)}…`;
+  const maxChars = calendarPriceError ? MAX_CALENDAR_PRICE_ERROR_CHARS : MAX_ERROR_CHARS;
+  if (text.length > maxChars) {
+    text = `${text.slice(0, maxChars - 1)}…`;
   }
   return text || "unknown error";
 }
