@@ -322,6 +322,14 @@ button:disabled {
 .tracked-routes,
 .collect-times {
   margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.collect-times > button {
+  align-self: flex-start;
 }
 
 .collect-time-list {

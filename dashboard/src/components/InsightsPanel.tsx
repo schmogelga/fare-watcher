@@ -1,4 +1,5 @@
 import type { CheapestDeparture } from '../api/types'
+import { formatDisplayDate } from '../displayDates'
 
 export type InsightsPanelProps = {
   cheapest: CheapestDeparture | null
@@ -24,11 +25,11 @@ export function InsightsPanel({ cheapest }: InsightsPanelProps) {
         <h3>Cheapest departure</h3>
         {cheapest ? (
           <p>
-            <strong>{cheapest.departure_date}</strong> at{' '}
+            <strong>{formatDisplayDate(cheapest.departure_date)}</strong> at{' '}
             {formatMoney(cheapest.price, cheapest.currency)}
             <span className="muted">
               {' '}
-              (as of {cheapest.as_of_calendar_day})
+              (as of {formatDisplayDate(cheapest.as_of_calendar_day)})
             </span>
           </p>
         ) : (

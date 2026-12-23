@@ -1,5 +1,6 @@
 import { collectionKey } from '../api/collections'
 import type { FareCollection } from '../api/types'
+import { formatDisplayDate, formatDisplayTimestamp } from '../displayDates'
 
 export type CollectionsTableProps = {
   collections: FareCollection[]
@@ -42,10 +43,10 @@ export function CollectionsTable({
                 <td>
                   {collection.origin} → {collection.destination}
                 </td>
-                <td>{collection.collected_at}</td>
+                <td>{formatDisplayTimestamp(collection.collected_at)}</td>
                 <td>{collection.source}</td>
                 <td>{collection.price_count}</td>
-                <td>{collection.departure_dates.join(', ')}</td>
+                <td>{collection.departure_dates.map(formatDisplayDate).join(', ')}</td>
                 <td>
                   {open ? (
                     <button type="button" data-testid="close-collection" onClick={onClose}>

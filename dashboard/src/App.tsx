@@ -16,12 +16,7 @@ import {
   patchCollectTime,
   postCollectTime,
 } from './api/collectTimes'
-import {
-  fetchAllCollectRuns,
-  fetchCollectRuns,
-  fetchCollectRunsForWindow,
-  type CollectRunWindow,
-} from './api/collectRuns'
+import { fetchCollectRuns, type CollectRunWindow } from './api/collectRuns'
 import { postIncomingImport } from './api/incomingImport'
 import {
   deleteTrackedRoute,
@@ -57,6 +52,12 @@ import {
   isValidInclusiveRange,
   type DateRange,
 } from './dateRange'
+import {
+  formatDatesInText,
+  formatDisplayDate,
+  formatDisplayTimestamp,
+  formatRouteWindow,
+} from './displayDates'
 import './App.css'
 
 type LoadState =
@@ -68,7 +69,7 @@ type LoadState =
 
 type CollectState =
   | { status: 'idle' }
-  | { status: 'running' }
+  | { status: 'running'; route: CollectRunWindow }
   | { status: 'success'; data: CollectImportedResponse }
   | { status: 'error'; message: string }
 
@@ -115,11 +116,6 @@ type DeleteTrackingState =
   | { status: 'confirming'; route: TrackedRoute }
   | { status: 'running'; route: TrackedRoute }
   | { status: 'success'; route: TrackedRoute }
-  | { status: 'error'; message: string }
-
-type CollectRunHistoryState =
-  | { status: 'idle' }
-  | { status: 'ready'; windows: CollectRunWindow[] }
   | { status: 'error'; message: string }
 
 type RecordsState =
@@ -185,29 +181,6 @@ function apiErrorMessage(caught: unknown): string {
   return 'Unknown error'
 }
 
-function windowKey(window: CollectRunWindow): string {
-  return `${window.origin}|${window.destination}|${window.from_date}|${window.to_date}`
-}
-
-function windowsFromRuns(runs: CollectRun[]): CollectRunWindow[] {
-  const seen = new Set<string>()
-  const windows: CollectRunWindow[] = []
-  for (const run of runs) {
-    const window = {
-      origin: run.origin,
-      destination: run.destination,
-      from_date: run.from_date,
-      to_date: run.to_date,
-    }
-    const key = windowKey(window)
-    if (!seen.has(key)) {
-      seen.add(key)
-      windows.push(window)
-    }
-  }
-  return windows
-}
-
 function emptyHistory(origin: string, destination: string): FareHistoryResponse {
   return {
     origin,
@@ -248,11 +221,9 @@ function App() {
   })
   const [registerState, setRegisterState] = useState<RegisterState>({ status: 'idle' })
   const [selectedTrackedRoute, setSelectedTrackedRoute] = useState<TrackedRoute | null>(null)
-  const [collectRunTarget, setCollectRunTarget] = useState<CollectRunWindow | null>(null)
   const [collectRunsState, setCollectRunsState] = useState<CollectRunsState>({ status: 'idle' })
-  const [collectRunHistoryState, setCollectRunHistoryState] = useState<CollectRunHistoryState>({
-    status: 'idle',
-  })
+  const [collectTimesOpen, setCollectTimesOpen] = useState(false)
+  const [collectRunsOpen, setCollectRunsOpen] = useState(false)
   const [deleteTrackingState, setDeleteTrackingState] = useState<DeleteTrackingState>({
     status: 'idle',
   })
@@ -514,14 +485,8 @@ function App() {
     }
     let cancelled = false
     setTrackedRoutesState({ status: 'loading' })
-    Promise.all([
-      fetchTrackedRoutes(),
-      fetchAllCollectRuns().then(
-        (runs) => ({ ok: true as const, runs }),
-        (caught: unknown) => ({ ok: false as const, message: apiErrorMessage(caught) }),
-      ),
-    ])
-      .then(([routes, history]) => {
+    fetchTrackedRoutes()
+      .then((routes) => {
         if (cancelled) {
           return
         }
@@ -536,15 +501,6 @@ function App() {
           }
           return routes.find((route) => route.id === current.id) ?? null
         })
-        if (!history.ok) {
-          setCollectRunHistoryState({ status: 'error', message: history.message })
-          return
-        }
-        const trackedKeys = new Set(routes.map((route) => windowKey(route)))
-        const windows = windowsFromRuns(history.runs).filter(
-          (window) => !trackedKeys.has(windowKey(window)),
-        )
-        setCollectRunHistoryState({ status: 'ready', windows })
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
@@ -557,37 +513,30 @@ function App() {
   }, [tab, trackedRoutesReload])
 
   useEffect(() => {
-    if (!collectRunTarget) {
+    if (!selectedTrackedRoute) {
       setCollectRunsState({ status: 'idle' })
       setOpenedRunId(null)
       return
     }
     let cancelled = false
-    const trackedMatch =
-      selectedTrackedRoute &&
-      windowKey(selectedTrackedRoute) === windowKey(collectRunTarget)
-        ? selectedTrackedRoute
-        : null
-    setCollectRunsState({ status: 'loading', route: collectRunTarget })
-    const request = trackedMatch
-      ? fetchCollectRuns(trackedMatch.id)
-      : fetchCollectRunsForWindow(collectRunTarget)
-    request
+    const route = selectedTrackedRoute
+    setCollectRunsState({ status: 'loading', route })
+    fetchCollectRuns(route.id)
       .then((runs) => {
         if (cancelled) {
           return
         }
         if (runs.length === 0) {
-          setCollectRunsState({ status: 'empty', route: collectRunTarget })
+          setCollectRunsState({ status: 'empty', route })
         } else {
-          setCollectRunsState({ status: 'ready', route: collectRunTarget, runs })
+          setCollectRunsState({ status: 'ready', route, runs })
         }
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
           setCollectRunsState({
             status: 'error',
-            route: collectRunTarget,
+            route,
             message: apiErrorMessage(caught),
           })
         }
@@ -595,24 +544,43 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [collectRunTarget, selectedTrackedRoute, collectState, importState, trackedRoutesReload])
+  }, [selectedTrackedRoute, collectState, importState, trackedRoutesReload])
 
-  async function runCollect() {
-    if (!canCollect) {
+  async function runCollect(route?: CollectRunWindow) {
+    const window = route ?? {
+      origin: controlOrigin,
+      destination: controlDestination,
+      from_date: controlRange.start,
+      to_date: controlRange.end,
+    }
+    if (!route && !canCollect) {
       return
     }
-    setCollectState({ status: 'running' })
+    if (route && controlBusy) {
+      return
+    }
+    setCollectState({ status: 'running', route: window })
     try {
       const data = await postCollect({
-        origin: controlOrigin,
-        destination: controlDestination,
-        from_date: controlRange.start,
-        to_date: controlRange.end,
+        origin: window.origin,
+        destination: window.destination,
+        from_date: window.from_date,
+        to_date: window.to_date,
       })
       setCollectState({ status: 'success', data })
     } catch (caught: unknown) {
       setCollectState({ status: 'error', message: apiErrorMessage(caught) })
     }
+  }
+
+  async function runTrackedCollect(route: TrackedRoute) {
+    if (controlBusy) {
+      return
+    }
+    if (selectedTrackedRoute?.id !== route.id) {
+      selectTrackedRoute(route)
+    }
+    await runCollect(route)
   }
 
   async function runRegisterTrackedRoute() {
@@ -629,8 +597,7 @@ function App() {
       })
       setRegisterState({ status: 'success', route })
       setTrackedRoutesReload((value) => value + 1)
-      setSelectedTrackedRoute(route)
-      setCollectRunTarget(route)
+      selectTrackedRoute(route)
     } catch (caught: unknown) {
       setRegisterState({ status: 'error', message: apiErrorMessage(caught) })
     }
@@ -638,14 +605,9 @@ function App() {
 
   function selectTrackedRoute(route: TrackedRoute) {
     setOpenedRunId(null)
+    setCollectTimesOpen(false)
+    setCollectRunsOpen(false)
     setSelectedTrackedRoute(route)
-    setCollectRunTarget(route)
-  }
-
-  function selectCollectRunWindow(window: CollectRunWindow) {
-    setOpenedRunId(null)
-    setSelectedTrackedRoute(null)
-    setCollectRunTarget(window)
   }
 
   function requestDeleteTracking(route: TrackedRoute) {
@@ -669,7 +631,9 @@ function App() {
         current.status === 'success' && current.route.id === route.id ? { status: 'idle' } : current,
       )
       setSelectedTrackedRoute((current) => (current?.id === route.id ? null : current))
-      setCollectRunTarget(route)
+      setCollectTimesOpen(false)
+      setCollectRunsOpen(false)
+      setOpenedRunId(null)
       setTrackedRoutesReload((value) => value + 1)
     } catch (caught: unknown) {
       setDeleteTrackingState({ status: 'error', message: apiErrorMessage(caught) })
@@ -917,7 +881,7 @@ function App() {
           />
           <p className="hint" data-testid="collection-window">
             {controlWindowReady
-              ? `Collection window: ${controlRange.start} → ${controlRange.end}. This collection route is independent of the Results query.`
+              ? `Collection window: ${formatDisplayDate(controlRange.start)} → ${formatDisplayDate(controlRange.end)}. This collection route is independent of the Results query.`
               : 'Set an inclusive departure window for collection. This collection route is independent of the Results query.'}
           </p>
           <div className="actions">
@@ -934,23 +898,24 @@ function App() {
 
         {collectState.status === 'running' ? (
           <StatusMessage kind="info" title="Collecting fares">
-            Starting the fixture scraper for {controlOrigin} → {controlDestination} (
-            {controlRange.start} → {controlRange.end}).
+            Starting the scraper for {collectState.route.origin} → {collectState.route.destination} (
+            {formatDisplayDate(collectState.route.from_date)} →{' '}
+            {formatDisplayDate(collectState.route.to_date)}).
           </StatusMessage>
         ) : null}
 
         {collectState.status === 'success' ? (
           <StatusMessage kind="info" title="Collection finished">
             Imported {collectState.data.inserted_rows} new fare row(s) for {collectState.data.origin}{' '}
-            → {collectState.data.destination} ({collectState.data.from_date} →{' '}
-            {collectState.data.to_date}). Open Results, select that route and window, then load
-            history.
+            → {collectState.data.destination} ({formatDisplayDate(collectState.data.from_date)} →{' '}
+            {formatDisplayDate(collectState.data.to_date)}). Open Results, select that route and
+            window, then load history.
           </StatusMessage>
         ) : null}
 
         {collectState.status === 'error' ? (
           <StatusMessage kind="error" title="Could not collect fares">
-            {collectState.message}
+            {formatDatesInText(collectState.message)}
           </StatusMessage>
         ) : null}
 
@@ -1007,8 +972,10 @@ function App() {
             starts with 10:00 and 16:00 America/Sao_Paulo. Select a tracked route to see
             and edit its Collect times. Core Collects a tracked route only at that route’s
             saved times while serve is running. The stored window stays on those dates.
-            Delete tracking removes only that registration and stops future scheduled
-            Collect. Collected fares and Collect runs stay.
+            Collect now runs that tracking immediately. Collect times and Collect runs stay
+            collapsed until you open them. Delete tracking removes only that registration and
+            stops future scheduled Collect. Collected fares stay on Registros. Control shows
+            Collect runs only for trackings that are still registered.
           </p>
           <div className="actions">
             <button
@@ -1026,8 +993,7 @@ function App() {
 
         {registerState.status === 'success' ? (
           <StatusMessage kind="info" title="Route registered for tracking">
-            Tracking {registerState.route.origin} → {registerState.route.destination} (
-            {registerState.route.from_date} → {registerState.route.to_date}).
+            Tracking {formatRouteWindow(registerState.route)}.
           </StatusMessage>
         ) : null}
 
@@ -1069,9 +1035,8 @@ function App() {
 
         {deleteTrackingState.status === 'success' ? (
           <StatusMessage kind="info" title="Tracking deleted">
-            Removed tracking for {deleteTrackingState.route.origin} →{' '}
-            {deleteTrackingState.route.destination} ({deleteTrackingState.route.from_date} →{' '}
-            {deleteTrackingState.route.to_date}). Collected fares and Collect runs stay.
+            Removed tracking for {formatRouteWindow(deleteTrackingState.route)}. Collected fares
+            stay on Registros.
           </StatusMessage>
         ) : null}
 
@@ -1097,7 +1062,23 @@ function App() {
                     aria-pressed={selectedTrackedRoute?.id === route.id}
                     onClick={() => selectTrackedRoute(route)}
                   >
-                    {route.origin} → {route.destination} ({route.from_date} → {route.to_date})
+                    {formatRouteWindow(route)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`collect-now-${route.id}`}
+                    disabled={controlBusy || deleteTrackingState.status === 'confirming'}
+                    onClick={() => {
+                      void runTrackedCollect(route)
+                    }}
+                  >
+                    {collectState.status === 'running' &&
+                    collectState.route.origin === route.origin &&
+                    collectState.route.destination === route.destination &&
+                    collectState.route.from_date === route.from_date &&
+                    collectState.route.to_date === route.to_date
+                      ? 'Collecting…'
+                      : 'Collect now'}
                   </button>
                   <button
                     type="button"
@@ -1116,9 +1097,18 @@ function App() {
 
         {selectedTrackedRoute ? (
           <div className="controls collect-times">
+            <button
+              type="button"
+              data-testid="toggle-collect-times"
+              aria-expanded={collectTimesOpen}
+              onClick={() => setCollectTimesOpen((open) => !open)}
+            >
+              {collectTimesOpen ? 'Hide Collect times' : 'Collect times'}
+            </button>
+            {collectTimesOpen ? (
+              <>
             <p className="hint" data-testid="collect-times-hint">
-              Collect times for {selectedTrackedRoute.origin} → {selectedTrackedRoute.destination}{' '}
-              ({selectedTrackedRoute.from_date} → {selectedTrackedRoute.to_date}) use HH:mm in
+              Collect times for {formatRouteWindow(selectedTrackedRoute)} use HH:mm in
               America/Sao_Paulo. Add a time, edit an existing time, or remove one. At least one
               time stays. A duplicate time on this tracking is rejected.
             </p>
@@ -1209,48 +1199,21 @@ function App() {
                 {collectTimesMutation.message}
               </StatusMessage>
             ) : null}
-          </div>
-        ) : null}
-
-        {collectRunHistoryState.status === 'error' ? (
-          <StatusMessage kind="error" title="Could not load Collect-run history">
-            {collectRunHistoryState.message}
-          </StatusMessage>
-        ) : null}
-
-        {collectRunHistoryState.status === 'ready' && collectRunHistoryState.windows.length > 0 ? (
-          <section className="collections-panel" data-testid="collect-run-history">
-            <h2>Collect-run history</h2>
-            <p className="hint">
-              These Collect runs stay after tracking is deleted. Select a window to read the saved
-              scraper logs.
-            </p>
-            <ul className="tracked-route-list">
-              {collectRunHistoryState.windows.map((window) => (
-                <li key={windowKey(window)}>
-                  <button
-                    type="button"
-                    className={
-                      collectRunTarget &&
-                      !selectedTrackedRoute &&
-                      windowKey(collectRunTarget) === windowKey(window)
-                        ? 'tracked-route selected'
-                        : 'tracked-route'
-                    }
-                    onClick={() => selectCollectRunWindow(window)}
-                  >
-                    {window.origin} → {window.destination} ({window.from_date} → {window.to_date})
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
+              </>
+            ) : null}
+            <button
+              type="button"
+              data-testid="toggle-collect-runs"
+              aria-expanded={collectRunsOpen}
+              onClick={() => setCollectRunsOpen((open) => !open)}
+            >
+              {collectRunsOpen ? 'Hide Collect runs' : 'Collect runs'}
+            </button>
+            {collectRunsOpen ? (
+              <>
         {collectRunsState.status === 'loading' ? (
           <StatusMessage kind="info" title="Loading Collect runs">
-            Core is listing Collect runs for {collectRunsState.route.origin} →{' '}
-            {collectRunsState.route.destination}.
+            Core is listing Collect runs for {formatRouteWindow(collectRunsState.route)}.
           </StatusMessage>
         ) : null}
 
@@ -1262,19 +1225,14 @@ function App() {
 
         {collectRunsState.status === 'empty' ? (
           <StatusMessage kind="empty" title="No Collect runs for this route">
-            Manual Collect fares and scheduled Collects for {collectRunsState.route.origin} →{' '}
-            {collectRunsState.route.destination} ({collectRunsState.route.from_date} →{' '}
-            {collectRunsState.route.to_date}) will appear here, including failures. Incoming-folder
-            imports stay out of this list.
+            Manual Collect fares and scheduled Collects for {formatRouteWindow(collectRunsState.route)}{' '}
+            will appear here, including failures. Incoming-folder imports stay out of this list.
           </StatusMessage>
         ) : null}
 
         {collectRunsState.status === 'ready' ? (
           <section className="collections-panel" data-testid="collect-runs-list">
-            <h2>
-              Collect runs for {collectRunsState.route.origin} → {collectRunsState.route.destination}{' '}
-              ({collectRunsState.route.from_date} → {collectRunsState.route.to_date})
-            </h2>
+            <h2>Collect runs for {formatRouteWindow(collectRunsState.route)}</h2>
             <table className="collections-table">
               <thead>
                 <tr>
@@ -1288,10 +1246,10 @@ function App() {
               <tbody>
                 {collectRunsState.runs.map((run) => (
                   <tr key={run.id}>
-                    <td>{run.started_at}</td>
+                    <td>{formatDisplayTimestamp(run.started_at)}</td>
                     <td>{run.trigger}</td>
                     <td>{run.status}</td>
-                    <td>{run.collected_at ?? '—'}</td>
+                    <td>{run.collected_at ? formatDisplayTimestamp(run.collected_at) : '—'}</td>
                     <td>
                       <button
                         type="button"
@@ -1312,12 +1270,20 @@ function App() {
                   .map((run) => (
                     <div key={run.id} className="scraper-log" data-testid="scraper-log">
                       <h3>Scraper log</h3>
-                      {run.error ? <p className="hint">{run.error}</p> : null}
-                      <pre>{run.scraper_log.trim() ? run.scraper_log : 'No scraper log for this run.'}</pre>
+                      {run.error ? <p className="hint">{formatDatesInText(run.error)}</p> : null}
+                      <pre>
+                        {run.scraper_log.trim()
+                          ? formatDatesInText(run.scraper_log)
+                          : 'No scraper log for this run.'}
+                      </pre>
                     </div>
                   ))
               : null}
           </section>
+        ) : null}
+              </>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -1467,7 +1433,8 @@ function App() {
         {rowsState.status === 'loading' ? (
           <StatusMessage kind="info" title="Loading collection rows">
             Reading stored prices for {rowsState.collection.origin} →{' '}
-            {rowsState.collection.destination} at {rowsState.collection.collected_at}.
+            {rowsState.collection.destination} at{' '}
+            {formatDisplayTimestamp(rowsState.collection.collected_at)}.
           </StatusMessage>
         ) : null}
 
@@ -1481,7 +1448,7 @@ function App() {
           <StatusMessage kind="empty" title="No rows for this collection">
             This collection is no longer stored, or Core returned no prices for{' '}
             {rowsState.collection.origin} → {rowsState.collection.destination} at{' '}
-            {rowsState.collection.collected_at}.
+            {formatDisplayTimestamp(rowsState.collection.collected_at)}.
           </StatusMessage>
         ) : null}
 

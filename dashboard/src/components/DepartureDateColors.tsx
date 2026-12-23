@@ -4,6 +4,7 @@ import {
   type DepartureDateRank,
 } from '../api/departureDateColors'
 import type { SeriesPoint } from '../api/types'
+import { formatDisplayDate } from '../displayDates'
 
 export type DepartureDateColorsProps = {
   series: SeriesPoint[]
@@ -39,7 +40,7 @@ export function DepartureDateColors({ series, departureDates }: DepartureDateCol
               className={rank ? `departure-date rank-${rank}` : 'departure-date'}
               style={rank ? { color: DEPARTURE_RANK_COLORS[rank] } : undefined}
             >
-              <span className="departure-date-label">{date}</span>
+              <span className="departure-date-label">{formatDisplayDate(date)}</span>
               {rank ? <span className="muted"> {RANK_LABEL[rank]}</span> : null}
             </li>
           )
