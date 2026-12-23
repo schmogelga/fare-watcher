@@ -251,32 +251,104 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
 
   test('C4 inclusive range picker on both tabs', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByLabel('Results departure window start')).toHaveValue('10/09/2027')
-    await expect(page.getByLabel('Results departure window end')).toHaveValue('17/09/2027')
+    await expect(page.getByLabel('Results departure window start')).toHaveAttribute('type', 'date')
+    await expect(page.getByLabel('Results departure window end')).toHaveAttribute('type', 'date')
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
     await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
 
-    await page.getByLabel('Results departure window start').fill('20/09/2027')
+    await page.getByLabel('Results departure window start').fill('2027-09-20')
     await expect(page.getByTestId('results-range-error')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Load history' })).toBeDisabled()
 
-    await page.getByLabel('Results departure window start').fill('10/09/2027')
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
     await expect(page.getByTestId('results-range-error')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
 
     await page.getByRole('tab', { name: 'Control' }).click()
-    await page.getByLabel('Control departure window start').fill('01/10/2027')
-    await page.getByLabel('Control departure window end').fill('31/10/2027')
+    await expect(page.getByLabel('Control departure window start')).toHaveAttribute('type', 'date')
+    await expect(page.getByLabel('Control departure window end')).toHaveAttribute('type', 'date')
+    await page.getByLabel('Control departure window start').fill('2027-10-01')
+    await page.getByLabel('Control departure window end').fill('2027-10-31')
     await expect(page.getByTestId('collection-window')).toContainText('01/10/2027 → 31/10/2027')
 
-    await page.getByLabel('Control departure window start').fill('01/11/2027')
+    await page.getByLabel('Control departure window start').fill('2027-11-01')
     await expect(page.getByTestId('control-range-error')).toBeVisible()
     await expect(page.getByTestId('collection-window')).toContainText(
       'Set an inclusive departure window for collection',
     )
 
     await page.getByRole('tab', { name: 'Results' }).click()
-    await expect(page.getByLabel('Results departure window start')).toHaveValue('10/09/2027')
-    await expect(page.getByLabel('Results departure window end')).toHaveValue('17/09/2027')
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
+  })
+
+  test('C4 chosen date selectors send ISO dates on load and collect', async ({ page }) => {
+    const historyUrls: string[] = []
+    const collectBodies: unknown[] = []
+    await page.route('**/api/v1/fares/departures**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          origin: 'POA',
+          destination: 'LIS',
+          departure_dates: ['2027-09-10', '2027-09-12', '2027-09-17'],
+        }),
+      })
+    })
+    await page.route('**/api/v1/fares/history**', async (route) => {
+      historyUrls.push(route.request().url())
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          origin: 'POA',
+          destination: 'LIS',
+          departure_dates: ['2027-09-10', '2027-09-12'],
+          series: [],
+          cheapest_departure: null,
+          best_buy_moments: [],
+        }),
+      })
+    })
+    await page.route((url) => url.pathname === '/api/v1/collect', async (route) => {
+      collectBodies.push(route.request().postDataJSON())
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          origin: 'POA',
+          destination: 'LIS',
+          from_date: '2027-09-10',
+          to_date: '2027-09-12',
+          inserted_rows: 0,
+        }),
+      })
+    })
+
+    await page.goto('/')
+    await page.getByLabel('Results departure window end').fill('2027-09-12')
+    await page.getByRole('button', { name: 'Load history' }).click()
+    await expect(page.getByTestId('status-empty')).toBeVisible()
+    expect(historyUrls).toHaveLength(1)
+    expect(historyUrls[0]).toContain('departure_date=2027-09-10')
+    expect(historyUrls[0]).toContain('departure_date=2027-09-12')
+    expect(historyUrls[0]).not.toContain('departure_date=2027-09-17')
+
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByLabel('Control departure window end').fill('2027-09-12')
+    await expect(page.getByTestId('collection-window')).toContainText('10/09/2027 → 12/09/2027')
+    await page.getByRole('button', { name: 'Collect fares' }).click()
+    await expect(page.getByText('Collection finished')).toBeVisible()
+    expect(collectBodies).toEqual([
+      {
+        origin: 'POA',
+        destination: 'LIS',
+        from_date: '2027-09-10',
+        to_date: '2027-09-12',
+      },
+    ])
   })
 
   test('C4 results load uses stored dates inside the window', async ({ page }) => {
@@ -323,8 +395,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await mockDepartures(page, rankedDepartures)
     await mockHistory(page, rankedHistory)
     await page.goto('/')
-    await page.getByLabel('Results departure window start').fill('01/09/2027')
-    await page.getByLabel('Results departure window end').fill('07/09/2027')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-09-07')
     await page.getByRole('button', { name: 'Load history' }).click()
 
     await expect(page.getByTestId('fare-chart')).toBeVisible()
@@ -342,8 +414,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await mockDepartures(page, mixedColorDepartures)
     await mockHistory(page, mixedColorHistory)
     await page.goto('/')
-    await page.getByLabel('Results departure window start').fill('01/09/2027')
-    await page.getByLabel('Results departure window end').fill('11/09/2027')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-09-11')
     await page.getByRole('button', { name: 'Load history' }).click()
 
     await expect(page.getByTestId('fare-chart')).toBeVisible()
@@ -450,8 +522,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.getByRole('tab', { name: 'Results' }).click()
     await chooseAirport(page, 'Results origin airport', 'POA', 'POA — Porto Alegre')
     await chooseAirport(page, 'Results destination airport', 'LIS', 'LIS — Lisbon')
-    await page.getByLabel('Results departure window start').fill('10/09/2027')
-    await page.getByLabel('Results departure window end').fill('17/09/2027')
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
+    await page.getByLabel('Results departure window end').fill('2027-09-17')
     await page.getByRole('button', { name: 'Load history' }).click()
     await expect(page.getByTestId('fare-chart')).toBeVisible()
   })
@@ -499,10 +571,10 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.goto('/')
     await page.getByRole('tab', { name: 'Control' }).click()
 
-    await page.getByLabel('Control departure window start').fill('20/09/2027')
+    await page.getByLabel('Control departure window start').fill('2027-09-20')
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
 
-    await page.getByLabel('Control departure window start').fill('10/09/2027')
+    await page.getByLabel('Control departure window start').fill('2027-09-10')
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
 
     await page.getByRole('button', { name: 'Collect fares' }).click()
@@ -1147,8 +1219,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     })
     await page.goto('/')
     await page.getByRole('tab', { name: 'Control' }).click()
-    await page.getByLabel('Control departure window start').fill('01/10/2027')
-    await page.getByLabel('Control departure window end').fill('31/10/2027')
+    await page.getByLabel('Control departure window start').fill('2027-10-01')
+    await page.getByLabel('Control departure window end').fill('2027-10-31')
     await page.getByTestId('collect-now-1').click()
     await expect(page.getByText('Collection finished')).toBeVisible()
     expect(collectBodies).toEqual([
