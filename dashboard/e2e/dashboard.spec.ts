@@ -255,21 +255,23 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.goto('/')
     await expect(page.getByLabel('Results departure window start')).toHaveAttribute('type', 'date')
     await expect(page.getByLabel('Results departure window end')).toHaveAttribute('type', 'date')
-    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
-    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-08-01')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-10-31')
     await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
 
-    await page.getByLabel('Results departure window start').fill('2027-09-20')
+    await page.getByLabel('Results departure window start').fill('2027-11-01')
     await expect(page.getByTestId('results-range-error')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Load history' })).toBeDisabled()
 
-    await page.getByLabel('Results departure window start').fill('2027-09-10')
+    await page.getByLabel('Results departure window start').fill('2027-08-01')
     await expect(page.getByTestId('results-range-error')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
 
     await page.getByRole('tab', { name: 'Control' }).click()
     await expect(page.getByLabel('Control departure window start')).toHaveAttribute('type', 'date')
     await expect(page.getByLabel('Control departure window end')).toHaveAttribute('type', 'date')
+    await expect(page.getByLabel('Control departure window start')).toHaveValue('2027-08-01')
+    await expect(page.getByLabel('Control departure window end')).toHaveValue('2027-10-31')
     await page.getByLabel('Control departure window start').fill('2027-10-01')
     await page.getByLabel('Control departure window end').fill('2027-10-31')
     await expect(page.getByTestId('collection-window')).toContainText('01/10/2027 → 31/10/2027')
@@ -281,8 +283,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     )
 
     await page.getByRole('tab', { name: 'Results' }).click()
-    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-09-10')
-    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-09-17')
+    await expect(page.getByLabel('Results departure window start')).toHaveValue('2027-08-01')
+    await expect(page.getByLabel('Results departure window end')).toHaveValue('2027-10-31')
   })
 
   test('C4 chosen date selectors send ISO dates on load and collect', async ({ page }) => {
@@ -330,6 +332,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     })
 
     await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
     await page.getByLabel('Results departure window end').fill('2027-09-12')
     await page.getByRole('button', { name: 'Load history' }).click()
     await expect(page.getByTestId('status-empty')).toBeVisible()
@@ -339,6 +342,7 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     expect(historyUrls[0]).not.toContain('departure_date=2027-09-17')
 
     await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByLabel('Control departure window start').fill('2027-09-10')
     await page.getByLabel('Control departure window end').fill('2027-09-12')
     await expect(page.getByTestId('collection-window')).toContainText('10/09/2027 → 12/09/2027')
     await page.getByRole('button', { name: 'Collect fares' }).click()
@@ -364,6 +368,8 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
       })
     })
     await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-10')
+    await page.getByLabel('Results departure window end').fill('2027-09-17')
     await page.getByRole('button', { name: 'Load history' }).click()
 
     await expect(page.getByTestId('fare-chart')).toBeVisible()
@@ -655,10 +661,10 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await page.goto('/')
     await page.getByRole('tab', { name: 'Control' }).click()
 
-    await page.getByLabel('Control departure window start').fill('2027-09-20')
+    await page.getByLabel('Control departure window start').fill('2027-11-01')
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeDisabled()
 
-    await page.getByLabel('Control departure window start').fill('2027-09-10')
+    await page.getByLabel('Control departure window start').fill('2027-08-01')
     await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
 
     await page.getByRole('button', { name: 'Collect fares' }).click()

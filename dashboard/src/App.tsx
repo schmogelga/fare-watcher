@@ -165,8 +165,8 @@ function sliceTouchesShownRoute(
 }
 
 const DEFAULT_RANGE: DateRange = {
-  start: '2027-09-10',
-  end: '2027-09-17',
+  start: '2027-08-01',
+  end: '2027-10-31',
 }
 
 function apiErrorMessage(caught: unknown): string {

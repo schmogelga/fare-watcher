@@ -70,7 +70,7 @@ npm run dev
 
 Then in the browser:
 
-1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). Choose an inclusive one-way departure window, for example `2027-09-10` → `2027-09-12`.
+1. Open **Control**. Origin and destination default to `POA` and `LIS` (catalog airports). The departure window starts at `01/08/2027` → `31/10/2027`; you can change it.
 2. Click **Collect fares**. The button shows **Collecting…** while Core runs the scraper, including retries, then **Collection finished** with the number of imported rows, or an error if every attempt failed. On failure, Control shows the Core error and the last lines from `data/logs/scraper.log`.
    To import JSON snapshots already sitting in `data/snapshots/incoming/`, click **Import incoming snapshots**. Core imports every JSON file in that folder on the `serve` connection: valid files move to `processed/`, invalid files move to `quarantine/`, and re-import stays idempotent. Control then shows how many files imported, how many rows were inserted, and how many files were quarantined. An empty incoming folder is a success with zero files.
    To track that Control route, click **Register for tracking**. The same origin–destination pair may be registered again with a different window. **Collect now** on a registered route Collects that tracking’s saved window immediately. Select a registered route to open **Collect times** or **Collect runs**; both start collapsed. Expanded Collect runs list manual Collect fares, **Collect now**, scheduled Collects, and failures. **Show log** opens that run’s saved scraper log. Incoming-folder imports stay out of this list. **Delete tracking** removes only that registration after confirmation and stops future scheduled Collect for it. Collected fares and Results history stay. Control then stops showing that tracking’s Collect runs and logs. Stored fare collections stay on **Registros**.
@@ -140,7 +140,7 @@ cd core
 ./gradlew run --args='serve --db ../data/fare-watcher.db --openapi ../docs/openapi-v0.yaml --node /bin/bash --scraper ../core/src/test/resources/collect/fixture-cli-scraper.sh --incoming ../data/snapshots/incoming --processed ../data/snapshots/processed --quarantine ../data/snapshots/quarantine'
 ```
 
-With that wrapper, **Collect fares** stays on the fixture path. The default `POA` → `LIS` window `2027-09-10` → `2027-09-17` covers the fixture dates.
+With that wrapper, **Collect fares** stays on the fixture path. The default `POA` → `LIS` window `01/08/2027` → `31/10/2027` covers the fixture dates.
 
 Scheduler examples can keep a fixture dry-run or call the live CLI; both are documented in [`scraper/README.md`](./scraper/README.md).
 
