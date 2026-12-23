@@ -234,47 +234,117 @@ button:disabled {
   margin: 0;
 }
 
+.departure-date-colors {
+  position: relative;
+}
+
 .departure-date-colors h2 {
   margin: 0 0 0.35rem;
   font-size: 1.15rem;
   color: var(--text-h);
 }
 
-.departure-date-list {
-  list-style: none;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.departure-calendar {
+  margin-top: 0.75rem;
 }
 
-.departure-date {
-  padding: 0.3rem 0.65rem;
+.departure-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.departure-calendar-month {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.departure-calendar-nav-button {
+  padding: 0.4rem 0.8rem;
+}
+
+.departure-calendar-grid {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.departure-calendar-weekdays,
+.departure-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.departure-calendar-weekday {
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.departure-calendar-day {
+  min-height: 2.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--chip-bg);
   color: var(--text-h);
   font-weight: 600;
 }
 
-.departure-date.rank-blue {
+.departure-calendar-day.is-pad {
+  border-color: transparent;
+  background: transparent;
+}
+
+.departure-calendar-day.is-unloaded {
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.departure-date.rank-blue,
+.departure-calendar-day.rank-blue {
   border-color: #1d4ed8;
   background: #dbeafe;
 }
 
-.departure-date.rank-green {
+.departure-date.rank-green,
+.departure-calendar-day.rank-green {
   border-color: #15803d;
   background: #dcfce7;
 }
 
-.departure-date.rank-red {
+.departure-date.rank-red,
+.departure-calendar-day.rank-red {
   border-color: #be123c;
   background: #ffe4e6;
 }
 
-.departure-date .muted {
-  font-weight: 500;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.chart-leftover-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  color: var(--text-h);
 }
 
 .chart-wrap {
