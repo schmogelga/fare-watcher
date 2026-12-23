@@ -112,7 +112,7 @@ class CollectRunsApiTest {
         assertEquals("imported", run.get("status").asText());
         assertTrue(run.get("scraper_log").isTextual());
         assertTrue(run.get("scraper_log").asText().contains("Collect attempt 1 of 3"));
-        assertTrue(run.get("scraper_log").asText().contains("Scraper calendar-price wait: 20 seconds"));
+        assertTrue(run.get("scraper_log").asText().contains("Scraper calendar-price wait: 60 seconds"));
     }
 
     @Test

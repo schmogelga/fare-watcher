@@ -43,6 +43,20 @@ describe("calendar price wait", () => {
     );
   });
 
+  it("returns when a delayed price render lands after the calendar has loaded", async () => {
+    let reads = 0;
+    const calendar = {
+      evaluate: async (fn) => {
+        reads += 1;
+        const innerText =
+          reads < 3 ? "Friday, August 1, 2027 1 2 3" : "Friday, August 1, 2027 1 2 3 3.180";
+        return fn({ innerText, textContent: innerText });
+      },
+    };
+    await waitForCalendarPrices(fakePage(), calendar, 50, assertNotBlocked);
+    assert.ok(reads >= 3);
+  });
+
   it("includes the last dialog innerText when prices never appear", async () => {
     const innerText = "Friday, August 1, 2027\n1\n2\n3";
     await assert.rejects(

@@ -55,9 +55,9 @@ class CollectRetryApiTest {
         assertEquals(3, CollectService.MAX_ATTEMPTS);
         assertEquals(20, CollectService.WAIT_BEFORE_SECOND_ATTEMPT_SECONDS);
         assertEquals(60, CollectService.WAIT_BEFORE_THIRD_ATTEMPT_SECONDS);
-        assertEquals(20, CollectService.priceWaitSeconds(1));
-        assertEquals(40, CollectService.priceWaitSeconds(2));
-        assertEquals(60, CollectService.priceWaitSeconds(3));
+        assertEquals(60, CollectService.priceWaitSeconds(1));
+        assertEquals(90, CollectService.priceWaitSeconds(2));
+        assertEquals(120, CollectService.priceWaitSeconds(3));
         assertEquals(Duration.ofSeconds(20), CollectService.waitBeforeAttempt(2));
         assertEquals(Duration.ofSeconds(60), CollectService.waitBeforeAttempt(3));
     }
@@ -74,7 +74,7 @@ class CollectRetryApiTest {
         CollectRun run = loadRuns().get(0);
         assertEquals(CollectRunRepository.STATUS_IMPORTED, run.status());
         assertTrue(run.scraperLog().contains("Collect attempt 1 of 3"));
-        assertTrue(run.scraperLog().contains("Scraper calendar-price wait: 20 seconds"));
+        assertTrue(run.scraperLog().contains("Scraper calendar-price wait: 60 seconds"));
         assertTrue(run.scraperLog().contains("Collect attempt 1 succeeded"));
         assertFalse(run.scraperLog().contains("Collect attempt 2 of 3"));
     }
@@ -101,13 +101,13 @@ class CollectRetryApiTest {
         assertEquals(CollectRunRepository.STATUS_IMPORTED, run.status());
         String log = run.scraperLog();
         assertTrue(log.contains("Collect attempt 1 of 3"));
-        assertTrue(log.contains("Scraper calendar-price wait: 20 seconds"));
+        assertTrue(log.contains("Scraper calendar-price wait: 60 seconds"));
         assertTrue(log.contains("Collect attempt 1 failed:"));
         assertTrue(log.contains("Date calendar prices did not load"));
         assertTrue(log.contains("Waiting 20 seconds before attempt 2"));
         assertTrue(log.contains("Collect attempt 2 of 3"));
-        assertTrue(log.contains("Scraper calendar-price wait: 40 seconds"));
-        assertTrue(log.contains("attempt 2 calendar-price wait 40 seconds"));
+        assertTrue(log.contains("Scraper calendar-price wait: 90 seconds"));
+        assertTrue(log.contains("attempt 2 calendar-price wait 90 seconds"));
         assertTrue(log.contains("Collect attempt 2 succeeded"));
         assertFalse(log.contains("Collect attempt 3 of 3"));
         assertFalse(log.contains("Waiting 60 seconds"));
@@ -132,13 +132,13 @@ class CollectRetryApiTest {
         assertTrue(run.error().contains("Date calendar prices did not load"));
         String log = run.scraperLog();
         assertTrue(log.contains("Collect attempt 1 of 3"));
-        assertTrue(log.contains("Scraper calendar-price wait: 20 seconds"));
+        assertTrue(log.contains("Scraper calendar-price wait: 60 seconds"));
         assertTrue(log.contains("Waiting 20 seconds before attempt 2"));
         assertTrue(log.contains("Collect attempt 2 of 3"));
-        assertTrue(log.contains("Scraper calendar-price wait: 40 seconds"));
+        assertTrue(log.contains("Scraper calendar-price wait: 90 seconds"));
         assertTrue(log.contains("Waiting 60 seconds before attempt 3"));
         assertTrue(log.contains("Collect attempt 3 of 3"));
-        assertTrue(log.contains("Scraper calendar-price wait: 60 seconds"));
+        assertTrue(log.contains("Scraper calendar-price wait: 120 seconds"));
         assertTrue(log.contains("Collect attempt 3 failed:"));
         assertTrue(log.contains("error: Date calendar prices did not load"));
         assertFalse(log.contains("<html>"));

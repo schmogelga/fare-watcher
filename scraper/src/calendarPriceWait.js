@@ -42,8 +42,9 @@ export function calendarPricesDidNotLoadMessage(innerText, textContent) {
 
 /**
  * Wait until the open calendar dialog text matches calendarPricesLoaded.
- * The wait still reads `innerText || textContent`. On failure, the error
- * records the last innerText, and textContent when it differs.
+ * The wait polls after the page and calendar have loaded, so a delayed
+ * price render can still land. The wait still reads `innerText || textContent`.
+ * On failure, the error records the last innerText, and textContent when it differs.
  *
  * @param {{ waitForTimeout: (ms: number) => Promise<unknown> }} page
  * @param {{ evaluate: (fn: (dialog: { innerText?: string, textContent?: string }) => unknown) => Promise<unknown> }} calendar

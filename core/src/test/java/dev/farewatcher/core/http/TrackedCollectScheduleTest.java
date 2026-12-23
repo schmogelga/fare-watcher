@@ -284,7 +284,7 @@ class TrackedCollectScheduleTest {
         assertTrue(failingLog.contains("Collect attempt 1 of 3"));
         assertTrue(failingLog.contains("Waiting 20 seconds before attempt 2"));
         assertTrue(failingLog.contains("Collect attempt 3 of 3"));
-        assertTrue(failingLog.contains("Scraper calendar-price wait: 60 seconds"));
+        assertTrue(failingLog.contains("Scraper calendar-price wait: 120 seconds"));
     }
 
     private void start(Instant now, Path scraper) throws Exception {
