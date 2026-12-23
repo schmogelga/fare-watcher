@@ -1,4 +1,5 @@
 import type { FareCollectionRow } from '../api/types'
+import { formatDisplayDate, formatDisplayTimestamp } from '../displayDates'
 
 export type CollectionRowsTableProps = {
   origin: string
@@ -16,7 +17,7 @@ export function CollectionRowsTable({
   return (
     <div className="panel collections-panel" data-testid="collection-rows">
       <h2>
-        Rows for {origin} → {destination} at {collectedAt}
+        Rows for {origin} → {destination} at {formatDisplayTimestamp(collectedAt)}
       </h2>
       <table className="collections-table">
         <thead>
@@ -29,7 +30,7 @@ export function CollectionRowsTable({
         <tbody>
           {rows.map((row) => (
             <tr key={row.departure_date}>
-              <td>{row.departure_date}</td>
+              <td>{formatDisplayDate(row.departure_date)}</td>
               <td>{row.price}</td>
               <td>{row.currency}</td>
             </tr>

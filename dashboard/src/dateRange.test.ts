@@ -3,6 +3,7 @@ import {
   datesInInclusiveRange,
   isInvertedRange,
   isValidInclusiveRange,
+  parseDisplayDate,
 } from './dateRange'
 
 describe('inclusive departure window', () => {
@@ -29,5 +30,12 @@ describe('inclusive departure window', () => {
       datesInInclusiveRange(['2027-09-10'], { start: '2027-09-17', end: '2027-09-10' }),
     ).toEqual([])
     expect(datesInInclusiveRange(['2027-09-10'], { start: '', end: '2027-09-17' })).toEqual([])
+  })
+
+  it('reads a typed dd/mm/aaaa date as ISO', () => {
+    expect(parseDisplayDate('10/09/2027')).toBe('2027-09-10')
+    expect(parseDisplayDate('2027-09-10')).toBe('2027-09-10')
+    expect(parseDisplayDate('31/02/2027')).toBeNull()
+    expect(parseDisplayDate('09/10/2027')).toBe('2027-10-09')
   })
 })

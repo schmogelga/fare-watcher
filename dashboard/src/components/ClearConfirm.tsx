@@ -1,3 +1,5 @@
+import { formatDisplayTimestamp } from '../displayDates'
+
 export type ClearSlice =
   | {
       kind: 'collection'
@@ -19,7 +21,7 @@ export type ClearConfirmProps = {
 
 function clearSliceTitle(slice: ClearSlice): string {
   if (slice.kind === 'collection') {
-    return `Clear this collection ${slice.origin} → ${slice.destination} at ${slice.collectedAt}`
+    return `Clear this collection ${slice.origin} → ${slice.destination} at ${formatDisplayTimestamp(slice.collectedAt)}`
   }
   if (slice.kind === 'route') {
     return `Clear this route ${slice.origin} → ${slice.destination}`

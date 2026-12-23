@@ -16,6 +16,7 @@ import {
   chartLineZIndex,
 } from '../api/departureDateColors'
 import type { SeriesPoint } from '../api/types'
+import { formatDisplayDate } from '../displayDates'
 
 export type FareChartProps = {
   series: SeriesPoint[]
@@ -38,20 +39,26 @@ export function FareChart({ series, departureDates }: FareChartProps) {
         <ResponsiveContainer width="100%" height={320}>
           <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--grid)" />
-            <XAxis dataKey="calendar_day" tick={{ fontSize: 12 }} />
+            <XAxis
+              dataKey="calendar_day"
+              tick={{ fontSize: 12 }}
+              tickFormatter={(value: string) => formatDisplayDate(value)}
+            />
             <YAxis
               tick={{ fontSize: 12 }}
               width={56}
               label={{ value: 'Price', angle: -90, position: 'insideLeft', offset: 10 }}
             />
-            <Tooltip />
+            <Tooltip
+              labelFormatter={(value) => formatDisplayDate(String(value))}
+            />
             <Legend />
             {departureDates.map((date) => (
               <Line
                 key={date}
                 type="monotone"
                 dataKey={date}
-                name={date}
+                name={formatDisplayDate(date)}
                 stroke={chartLineColor(date, ranks)}
                 strokeWidth={2}
                 zIndex={chartLineZIndex(date, ranks)}

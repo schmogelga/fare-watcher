@@ -1,3 +1,5 @@
+import { formatDisplayDate } from '../displayDates'
+
 export type DeleteTrackingTarget = {
   id: number
   origin: string
@@ -28,7 +30,8 @@ export function DeleteTrackingConfirm({
       data-testid="delete-tracking-confirm"
     >
       <h2 id="delete-tracking-title">
-        Delete tracking {route.origin} → {route.destination} ({route.from_date} → {route.to_date})
+        Delete tracking {route.origin} → {route.destination} ({formatDisplayDate(route.from_date)} →{' '}
+        {formatDisplayDate(route.to_date)})
       </h2>
       <p>
         This removes only that tracking registration and stops future scheduled Collect for it.
