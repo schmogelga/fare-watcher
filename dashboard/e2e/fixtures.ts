@@ -334,6 +334,51 @@ export const mixedColorHistory: FareHistoryResponse = {
   best_buy_moments: [],
 }
 
+export const paginatedDepartures: FareDeparturesResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: ['2027-09-17', '2027-10-01'],
+}
+
+export const paginatedHistory: FareHistoryResponse = {
+  origin: 'POA',
+  destination: 'LIS',
+  departure_dates: ['2027-09-17', '2027-10-01'],
+  series: [
+    {
+      departure_date: '2027-09-17',
+      calendar_day: '2026-12-01',
+      min_price: 810,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-09-17',
+      calendar_day: '2026-12-02',
+      min_price: 795,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-10-01',
+      calendar_day: '2026-12-01',
+      min_price: 980,
+      currency: 'BRL',
+    },
+    {
+      departure_date: '2027-10-01',
+      calendar_day: '2026-12-02',
+      min_price: 960,
+      currency: 'BRL',
+    },
+  ],
+  cheapest_departure: {
+    departure_date: '2027-09-17',
+    price: 795,
+    currency: 'BRL',
+    as_of_calendar_day: '2026-12-02',
+  },
+  best_buy_moments: [],
+}
+
 export const emptyHistory: FareHistoryResponse = {
   origin: 'POA',
   destination: 'LIS',

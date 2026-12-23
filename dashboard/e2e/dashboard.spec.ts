@@ -8,6 +8,8 @@ import {
   emptyTrackedRoutes,
   mixedColorDepartures,
   mixedColorHistory,
+  paginatedDepartures,
+  paginatedHistory,
   rankedDepartures,
   rankedHistory,
   sampleAirports,
@@ -384,6 +386,10 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByText('Best buy moment')).toHaveCount(0)
     await expect(page.getByTestId('departure-date-2027-09-17')).toHaveAttribute('data-rank', 'blue')
     await expect(page.getByTestId('departure-date-2027-09-10')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-calendar-month')).toHaveText('September 2027')
+    await expect(page.getByTestId('departure-calendar-prev')).toBeDisabled()
+    await expect(page.getByTestId('departure-calendar-next')).toBeDisabled()
+    await expect(page.locator('.departure-date-list')).toHaveCount(0)
 
     await page.getByRole('tab', { name: 'Control' }).click()
     await page.getByRole('tab', { name: 'Results' }).click()
@@ -408,6 +414,48 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(page.getByTestId('departure-date-2027-09-07')).toHaveAttribute('data-rank', 'red')
     await expect(page.getByTestId('departure-date-2027-09-05')).toHaveAttribute('data-rank', 'red')
     await expect(page.getByTestId('departure-date-2027-09-04')).toHaveAttribute('data-rank', 'red')
+    await expect(page.getByTestId('calendar-day-2027-09-08')).toBeVisible()
+    await expect(page.getByTestId('calendar-day-2027-09-08')).not.toHaveClass(/rank-/)
+  })
+
+  test('Results calendar pages between loaded departure months', async ({ page }) => {
+    await mockDepartures(page, paginatedDepartures)
+    await mockHistory(page, paginatedHistory)
+    await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-10-01')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('departure-calendar-month')).toHaveText('September 2027')
+    await expect(page.getByTestId('departure-date-2027-09-17')).toHaveAttribute('data-rank', 'blue')
+    await expect(page.getByTestId('departure-date-2027-10-01')).toHaveCount(0)
+    await expect(page.getByTestId('departure-calendar-prev')).toBeDisabled()
+    await expect(page.getByTestId('departure-calendar-next')).toBeEnabled()
+
+    await page.getByTestId('departure-calendar-next').click()
+    await expect(page.getByTestId('departure-calendar-month')).toHaveText('October 2027')
+    await expect(page.getByTestId('departure-date-2027-10-01')).toHaveAttribute('data-rank', 'green')
+    await expect(page.getByTestId('departure-date-2027-09-17')).toHaveCount(0)
+    await expect(page.getByTestId('departure-calendar-next')).toBeDisabled()
+
+    await page.getByTestId('departure-calendar-prev').click()
+    await expect(page.getByTestId('departure-calendar-month')).toHaveText('September 2027')
+    await expect(page.getByTestId('departure-date-2027-09-17')).toHaveAttribute('data-rank', 'blue')
+  })
+
+  test('Results and Control still accept a window longer than two months', async ({ page }) => {
+    await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-12-01')
+    await expect(page.getByRole('button', { name: 'Load history' })).toBeEnabled()
+    await expect(page.getByTestId('results-range-error')).toHaveCount(0)
+
+    await page.getByRole('tab', { name: 'Control' }).click()
+    await page.getByLabel('Control departure window start').fill('2027-09-01')
+    await page.getByLabel('Control departure window end').fill('2027-12-01')
+    await expect(page.getByTestId('collection-window')).toContainText('01/09/2027 → 01/12/2027')
+    await expect(page.getByRole('button', { name: 'Collect fares' })).toBeEnabled()
+    await expect(page.getByTestId('control-range-error')).toHaveCount(0)
   })
 
   test('Results chart paints criteria lines and leaves other dates light gray', async ({ page }) => {
@@ -462,6 +510,42 @@ test.describe('Fare Watcher dashboard (M5 + C3 + C4 + C6)', () => {
     await expect(
       page.locator('[data-testid="fare-chart"] .recharts-line-dots .recharts-line-dot[stroke="#1d4ed8"]'),
     ).not.toHaveCount(0)
+    await expect(page.locator('[data-testid="fare-chart"] .recharts-legend-wrapper')).toHaveCount(0)
+    await expect(page.getByTestId('toggle-leftover-lines')).toBeChecked()
+  })
+
+  test('Results can hide and show leftover gray chart lines', async ({ page }) => {
+    await mockDepartures(page, mixedColorDepartures)
+    await mockHistory(page, mixedColorHistory)
+    await page.goto('/')
+    await page.getByLabel('Results departure window start').fill('2027-09-01')
+    await page.getByLabel('Results departure window end').fill('2027-09-11')
+    await page.getByRole('button', { name: 'Load history' }).click()
+
+    await expect(page.getByTestId('fare-chart')).toBeVisible()
+    await expect(page.locator('[data-testid="fare-chart"] .recharts-legend-wrapper')).toHaveCount(0)
+
+    const leftoverStrokes = page.locator(
+      '[data-testid="fare-chart"] .recharts-line-curve[stroke="#d0d0d0"]',
+    )
+    const criteriaStrokes = page.locator(
+      '[data-testid="fare-chart"] .recharts-line-curve:not([stroke="#d0d0d0"])',
+    )
+    await expect(leftoverStrokes).not.toHaveCount(0)
+    const criteriaCount = await criteriaStrokes.count()
+    expect(criteriaCount).toBeGreaterThan(0)
+
+    await page.getByTestId('toggle-leftover-lines').uncheck()
+    await expect(page.getByTestId('toggle-leftover-lines')).not.toBeChecked()
+    await expect(leftoverStrokes).toHaveCount(0)
+    await expect(criteriaStrokes).toHaveCount(criteriaCount)
+    await expect(page.getByTestId('departure-date-2027-09-01')).toHaveAttribute('data-rank', 'blue')
+    await expect(page.getByTestId('departure-calendar-month')).toHaveText('September 2027')
+
+    await page.getByTestId('toggle-leftover-lines').check()
+    await expect(page.getByTestId('toggle-leftover-lines')).toBeChecked()
+    await expect(leftoverStrokes).not.toHaveCount(0)
+    await expect(criteriaStrokes).toHaveCount(criteriaCount)
   })
 
   test('M5.4 empty state when no stored dates fall in the window', async ({ page }) => {
