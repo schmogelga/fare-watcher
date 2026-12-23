@@ -39,11 +39,11 @@ n=$((n + 1))
 echo "$n" > "$count_file"
 printf '%s\n' "$attempt" >> "$out_dir/.collect-attempt-args"
 
-wait_seconds=20
+wait_seconds=60
 if [[ "$attempt" == "2" ]]; then
-  wait_seconds=40
+  wait_seconds=90
 elif [[ "$attempt" == "3" ]]; then
-  wait_seconds=60
+  wait_seconds=120
 fi
 
 if [[ -n "$log_file" ]]; then

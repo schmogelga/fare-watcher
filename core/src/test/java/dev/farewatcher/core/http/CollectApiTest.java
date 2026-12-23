@@ -54,8 +54,8 @@ class CollectApiTest {
     }
 
     @Test
-    void collectWaitIs180Seconds() {
-        assertEquals(180, CollectService.SCRAPE_TIMEOUT_SECONDS);
+    void collectWaitIs300Seconds() {
+        assertEquals(300, CollectService.SCRAPE_TIMEOUT_SECONDS);
     }
 
     @Test

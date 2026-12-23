@@ -1,16 +1,17 @@
 /** Current live calendar-price wait used on the first Collect attempt. */
-export const DEFAULT_PRICE_WAIT_MS = 20_000;
+export const DEFAULT_PRICE_WAIT_MS = 60_000;
 
 /**
- * Calendar-price wait by Collect attempt. Attempt 1 keeps the current wait.
- * Later attempts wait longer inside the scraper. Core still launches each process.
+ * Calendar-price wait by Collect attempt. Attempt 1 waits 60 seconds so a
+ * delayed calendar-price render can land. Later attempts wait longer inside
+ * the scraper. Core still launches each process.
  *
  * @type {Readonly<Record<number, number>>}
  */
 export const PRICE_WAIT_MS_BY_ATTEMPT = Object.freeze({
-  1: 20_000,
-  2: 40_000,
-  3: 60_000,
+  1: 60_000,
+  2: 90_000,
+  3: 120_000,
 });
 
 /**

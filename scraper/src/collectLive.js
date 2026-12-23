@@ -43,8 +43,9 @@ export async function collectLiveCalendar(config) {
     const page = await context.newPage();
     page.setDefaultTimeout(LIVE_TIMEOUT_MS);
 
-    await page.goto(SITE, { waitUntil: "domcontentloaded" });
+    await page.goto(SITE, { waitUntil: "load" });
     await waitForSearchForm(page);
+    await waitForPageLoaded(page);
     await assertNotBlocked(page);
     mark("opened the page");
 
@@ -56,6 +57,7 @@ export async function collectLiveCalendar(config) {
     mark("filled origin and destination");
 
     const calendar = await openDepartureCalendar(page);
+    await waitForCalendarLoaded(page, calendar);
     mark("opened the calendar");
 
     await revealDate(page, calendar, config.fromDate);
@@ -121,6 +123,17 @@ async function waitForSearchForm(page) {
   throw new Error("Live search form did not load");
 }
 
+async function waitForPageLoaded(page) {
+  try {
+    await page.waitForLoadState("load", { timeout: LIVE_TIMEOUT_MS });
+  } catch {
+    // The search form wait already proved the page is usable.
+  }
+  await page.waitForFunction(() => document.readyState === "complete", null, {
+    timeout: LIVE_TIMEOUT_MS,
+  });
+}
+
 async function assertNotBlocked(page) {
   const url = page.url();
   const title = await page.title();
@@ -178,6 +191,21 @@ async function openDepartureCalendar(page) {
   const calendar = await visibleCalendar(page);
   await calendar.waitFor({ state: "visible" });
   return calendar;
+}
+
+async function waitForCalendarLoaded(page, calendar) {
+  const deadline = Date.now() + LIVE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await assertNotBlocked(page);
+    const dayCells = calendar.locator('[role="grid"] [role="button"], [role="gridcell"]');
+    if ((await dayCells.count()) > 0) {
+      await calendar.waitFor({ state: "visible" });
+      return;
+    }
+    await page.waitForTimeout(200);
+  }
+  await assertNotBlocked(page);
+  throw new Error("Date calendar did not load");
 }
 
 async function visibleCalendar(page) {

@@ -40,12 +40,12 @@ final class CollectService {
 
     private static final Pattern SNAPSHOT_LINE =
             Pattern.compile("^Wrote snapshot \\(\\d+ fares\\): (.+)$");
-    static final long SCRAPE_TIMEOUT_SECONDS = 180;
+    static final long SCRAPE_TIMEOUT_SECONDS = 300;
     static final int LAST_SCRAPE_LOG_LINES = 12;
     static final int MAX_ATTEMPTS = 3;
     static final long WAIT_BEFORE_SECOND_ATTEMPT_SECONDS = 20;
     static final long WAIT_BEFORE_THIRD_ATTEMPT_SECONDS = 60;
-    static final int[] PRICE_WAIT_SECONDS_BY_ATTEMPT = {20, 40, 60};
+    static final int[] PRICE_WAIT_SECONDS_BY_ATTEMPT = {60, 90, 120};
     private static final Duration SCRAPE_TIMEOUT = Duration.ofSeconds(SCRAPE_TIMEOUT_SECONDS);
     private static final Duration WAIT_BEFORE_SECOND_ATTEMPT =
             Duration.ofSeconds(WAIT_BEFORE_SECOND_ATTEMPT_SECONDS);

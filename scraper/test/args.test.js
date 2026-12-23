@@ -45,7 +45,7 @@ describe("parseArgs", () => {
     assert.equal(config.destination, "LIS");
     assert.match(config.logFile.replaceAll("\\", "/"), /data\/logs\/scraper\.log$/);
     assert.equal(config.attempt, 1);
-    assert.equal(config.priceWaitMs, 20_000);
+    assert.equal(config.priceWaitMs, 60_000);
   });
 
   it("maps later --attempt values to longer calendar-price waits", () => {
@@ -74,9 +74,9 @@ describe("parseArgs", () => {
       "3",
     ]).config;
     assert.equal(second.attempt, 2);
-    assert.equal(second.priceWaitMs, 40_000);
+    assert.equal(second.priceWaitMs, 90_000);
     assert.equal(third.attempt, 3);
-    assert.equal(third.priceWaitMs, 60_000);
+    assert.equal(third.priceWaitMs, 120_000);
   });
 
   it("rejects an attempt outside 1, 2, or 3", () => {

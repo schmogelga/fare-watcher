@@ -58,7 +58,7 @@ cd core
 # API: http://127.0.0.1:8080/health
 ```
 
-Core waits up to **180 seconds** for each scraper process. A timeout returns HTTP 504. If the scraper fails, including `Date calendar prices did not load`, Core retries that same Collect, up to **3 attempts**. Core waits **20 seconds** before the second attempt and **60 seconds** before the third. Attempt 1 keeps the current scraper calendar-price wait of **20 seconds**. Attempt 2 waits **40 seconds** for prices to appear, and attempt 3 waits **60 seconds**. A successful snapshot import ends the retries. If every attempt fails, the Collect run stays a failure, with the last error and the full log.
+Core waits up to **300 seconds** for each scraper process. A timeout returns HTTP 504. If the scraper fails, including `Date calendar prices did not load`, Core retries that same Collect, up to **3 attempts**. Core waits **20 seconds** before the second attempt and **60 seconds** before the third. After the page and date calendar load, attempt 1 waits **60 seconds** for calendar prices. Attempt 2 waits **90 seconds**, and attempt 3 waits **120 seconds**. A successful snapshot import ends the retries. If every attempt fails, the Collect run stays a failure, with the last error and the full log.
 
 In a second terminal, start the dashboard (Vite proxies `/api` to Core on `127.0.0.1:8080`):
 
@@ -189,7 +189,7 @@ cd core
 # GET http://127.0.0.1:8080/openapi.yaml
 ```
 
-Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth). Core waits up to **180 seconds** for each scraper process. A failed Collect is retried up to **3 attempts**, with **20 seconds** before the second attempt and **60 seconds** before the third.
+Collect defaults resolve `../scraper/bin/cli.js` and `../data/snapshots/...` when the process starts from `core/`. Pass the flags above when you want those paths explicit. Override bind only intentionally, e.g. `--host 0.0.0.0` (not recommended without auth). Core waits up to **300 seconds** for each scraper process. A failed Collect is retried up to **3 attempts**, with **20 seconds** before the second attempt and **60 seconds** before the third.
 
 Snapshot contract (M1): see [`docs/snapshot-schema-v1.md`](./docs/snapshot-schema-v1.md). Fixtures live under `docs/fixtures/`; core rejects invalid payloads and duplicate `departure_date` rows. Scrapers should emit one (min) price per date via `FareProducerRules`. Persistence (M2): raw `fare_points` in SQLite with a unique key on `(source, origin, destination, trip_type, collected_at, departure_date)`. Aggregation (M3): `FareAggregator` — min-per-UTC-calendar-day series, cheapest departure (latest-day min), best buy moment (calendar day of global min for a selected departure); see [`docs/aggregation-rules-v0.md`](./docs/aggregation-rules-v0.md). HTTP API (M4): JDK `HttpServer` on loopback — health, airport catalog, stored departure dates, fare history series + insights, collect, incoming snapshot import, tracked routes, Collect runs with saved scraper logs, per-tracking Collect times, stored collections and their rows, fare-price deletes, checked-in OpenAPI. While `serve` is running, Core also Collects each registered route at that route’s saved Collect times. A new tracking starts with 10:00 and 16:00 America/Sao_Paulo.
 
