@@ -35,6 +35,12 @@ describe("scrapeLog", () => {
       "Date calendar prices did not load",
     );
     assert.equal(
+      sanitizeLogText(
+        "Date calendar prices did not load. Dialog innerText: August 2027 1 2 3",
+      ),
+      "Date calendar prices did not load. Dialog innerText: August 2027 1 2 3",
+    );
+    assert.equal(
       sanitizeLogText("<html>cookie=secret password=hunter2</html>\npage dump"),
       "unknown error",
     );

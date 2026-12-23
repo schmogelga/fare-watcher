@@ -46,7 +46,7 @@ Core `serve` starts the scraper CLI with origin, destination, the inclusive date
 
 Live fares come from `https://www.google.com/travel/flights`. For a chosen origin, destination, and one-way departure window, the collector reads the per-day prices on the date calendar. Search requires origin and destination. Dates in the window with no calendar price are omitted. The snapshot records the currency the page shows. Schema v1 is unchanged.
 
-Search is anonymous. The repo stores no account credentials, cookies, or card data. There is no paid fare API. A live collect can fail if the site does not show calendar prices; the CLI then exits non-zero and does not write a success snapshot.
+Search is anonymous. The repo stores no account credentials, cookies, or card data. There is no paid fare API. A live collect can fail if the site does not show calendar prices; the CLI then exits non-zero and does not write a success snapshot. That failure records the calendar dialog text the scraper read so it appears in the Collect log.
 
 A live collect writes one short step line at a time to the terminal and to `data/logs/scraper.log`: the Collect attempt number, the calendar-price wait used, opened the page, selected one-way, filled origin and destination, opened the calendar, moved to the start date, and whether prices appeared. Each scraper process replaces that log file with the current attempt. Core keeps every attempt in the saved Collect-run log. Success also logs how many days were kept and the page currency. Failure logs the last completed step and the error text. Lines contain only route, dates, step, and error. Fixture collect stays quieter. If Collect fares fails, Control shows the Core error plus the last scraper log lines.
 

@@ -1,9 +1,9 @@
 import { chromium } from "playwright";
 import {
   calendarDaysFromRows,
-  calendarPricesLoaded,
   parsePageCurrency,
 } from "./calendarParse.js";
+import { waitForCalendarPrices } from "./calendarPriceWait.js";
 import { createScrapeLog } from "./scrapeLog.js";
 import { DEFAULT_PRICE_WAIT_MS, priceWaitSeconds } from "./priceWait.js";
 
@@ -63,7 +63,7 @@ export async function collectLiveCalendar(config) {
     mark("moved to the start date");
 
     try {
-      await waitForCalendarPrices(page, calendar, priceWaitMs);
+      await waitForCalendarPrices(page, calendar, priceWaitMs, assertNotBlocked);
       mark("prices appeared");
     } catch (err) {
       mark("prices did not appear");
@@ -225,21 +225,6 @@ async function selectDay(calendar, isoDate) {
   await day.first().click();
 }
 
-async function waitForCalendarPrices(page, calendar, priceWaitMs) {
-  const deadline = Date.now() + priceWaitMs;
-  while (Date.now() < deadline) {
-    const text = await calendar.evaluate(
-      (dialog) => dialog.innerText || dialog.textContent || "",
-    );
-    if (calendarPricesLoaded(text)) {
-      return;
-    }
-    await page.waitForTimeout(400);
-  }
-  await assertNotBlocked(page);
-  throw new Error("Date calendar prices did not load");
-}
-
 async function coverWindow(page, calendar, days, config, priceWaitMs) {
   for (let i = 0; i < 18; i++) {
     if (windowCovered(days, config.toDate)) {
@@ -253,7 +238,7 @@ async function coverWindow(page, calendar, days, config, priceWaitMs) {
     if (nextDay) {
       await selectDay(calendar, nextDay);
     }
-    await waitForCalendarPrices(page, calendar, priceWaitMs);
+    await waitForCalendarPrices(page, calendar, priceWaitMs, assertNotBlocked);
     const nextDays = await readCalendarDays(calendar);
     for (const [date, day] of nextDays) {
       const existing = days.get(date);
